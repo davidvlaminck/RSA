@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime, timezone
 
 from lib.connectors.pipeline_state import enqueue_sqlite_job
@@ -9,12 +10,10 @@ logger = logging.getLogger(__name__)
 
 
 class DailySharePointSyncGate:
-    """Polls SQLite for an external orchestrator's sharepoint-download signal.
-
-    The gate no longer performs the SharePoint download itself. It only observes
-    ``pipeline_state`` for ``sharepoint_download`` / ``completed``. Polling starts
-    at ``poll_start_hms`` and is abandoned at ``hard_deadline_hms``, after
-    which reports are allowed to proceed anyway.
+    """Polls SQLite for the orchestrator's sharepoint-download signal and performs
+    the actual SharePoint download when the orchestrator has set the phase to
+    ``sharepoint_download``/``running``. The orchestrator drives the state machine;
+    RSA only executes the delegated sync work and reports completion back.
     """
 
     def __init__(
@@ -63,41 +62,73 @@ class DailySharePointSyncGate:
                 'message': message,
             })
 
+    def _pipeline_state(self):
+        if self.pipeline_state is None or not getattr(self.pipeline_state, 'db_path', ''):
+            return None
+        return self.pipeline_state.get()
+
+    def _perform_download(self, now: datetime) -> bool:
+        """Execute the delegated SharePoint download and mark completion."""
+        from scripts.ops.sharepoint_sync import sync_sharepoint_to_local
+
+        try:
+            ok = sync_sharepoint_to_local(self.local_folder)
+        except Exception as exc:
+            logger.error('[SHAREPOINT_SYNC_GATE] Download failed: %s', exc)
+            ok = False
+
+        if ok:
+            self._enqueue_pipeline_update(
+                'sharepoint_download', 'completed', 'SharePoint download voltooid'
+            )
+            self._synced_date = now.date()
+            logger.info('[SHAREPOINT_SYNC_GATE] Download completed and reported.')
+            return True
+
+        self._enqueue_pipeline_update(
+            'sharepoint_download', 'failed', 'SharePoint download mislukt'
+        )
+        logger.error('[SHAREPOINT_SYNC_GATE] Download failed.')
+        return False
+
     def _check_pipeline_state(self, now: datetime) -> tuple[bool, bool]:
         """Check SQLite pipeline_state.
 
         Returns:
             (should_proceed, should_retry_upload)
-            - should_proceed: True if the gate should allow the run to proceed
-              (either because sharepoint_download is done, or because the cycle is
-              already complete and _should_run_rsa_queries() will block it).
-            - should_retry_upload: True if a pending upload should be retried.
         """
-        if self.pipeline_state is None or not getattr(self.pipeline_state, 'db_path', ''):
-            return False, False
-
-        current = self.pipeline_state.get()
+        current = self._pipeline_state()
         if not current:
             return False, False
 
         phase = current.get('phase', '')
         status = current.get('status', '')
 
-        if phase == 'sharepoint_upload':
-            if status in ('starting', 'running'):
-                return False, True
-            if status == 'failed':
-                return False, True
-            if status == 'completed':
-                return True, False
+        # Delegated download: orchestrator set sharepoint_download/running; RSA performs it.
+        if phase == 'sharepoint_download' and status == 'running':
+            self._perform_download(now)
+            return False, False
+
+        if phase == 'sharepoint_download' and status == 'completed':
+            self._synced_date = now.date()
+            return True, False
+
+        if phase == 'sharepoint_download' and status == 'failed':
+            return False, False
+
+        # Upload delegation: orchestrator set sharepoint_upload/running; RSA performs it.
+        if phase == 'sharepoint_upload' and status == 'running':
+            return False, True
+
+        if phase == 'sharepoint_upload' and status == 'failed':
+            return False, True
+
+        if phase == 'sharepoint_upload' and status == 'completed':
+            return True, False
 
         if phase == 'rsa_queries' and status in ('completed', 'time-out'):
             return True, False
 
-        # If the pipeline has already advanced past sharepoint_download into later
-        # phases (e.g. rsa_queries running, postgis sync phases), the download
-        # has already completed. Don't block reports waiting for a
-        # sharepoint_download signal that already came and went.
         if phase in (
             'arango_sync',
             'postgis_sync_pausing',
@@ -109,14 +140,10 @@ class DailySharePointSyncGate:
             self._synced_date = now.date()
             return True, False
 
-        if phase == 'sharepoint_download' and status == 'completed':
-            self._synced_date = now.date()
-            return True, False
-
         if phase == 'sharepoint_download' and status == 'starting':
             self._enqueue_pipeline_update(
                 'sharepoint_download', 'running',
-                'Waiting for external orchestrator to complete sharepoint download',
+                'Orchestrator initiated download; waiting for RSA to execute it',
             )
             return False, False
 
@@ -147,9 +174,11 @@ class DailySharePointSyncGate:
 
         should_proceed, should_retry_upload = self._check_pipeline_state(now)
         if should_retry_upload:
+            current = self._pipeline_state()
             logger.info(
                 '[SHAREPOINT_SYNC_GATE] Detected pending %s/%s; will retry upload before reports.',
-                current.get('phase'), current.get('status'),
+                current.get('phase') if current else 'unknown',
+                current.get('status') if current else 'unknown',
             )
             return False
         if should_proceed:
@@ -157,46 +186,34 @@ class DailySharePointSyncGate:
 
         if now_seconds >= self.hard_deadline_seconds:
             logger.warning(
-                '[SHAREPOINT_SYNC_GATE] Hard deadline (%s) reached without external confirmation. '
+                '[SHAREPOINT_SYNC_GATE] Hard deadline (%s) reached without completion. '
                 'Proceeding with reports.',
                 self._format_hms(self.hard_deadline_seconds),
             )
             self._synced_date = now.date()
             return True
 
-        if self.pipeline_state is not None and getattr(self.pipeline_state, 'db_path', ''):
-            current = self.pipeline_state.get()
-            logger.info(
-                '[SHAREPOINT_SYNC_GATE] Pipeline state is %s (not sharepoint_download); waiting for sharepoint_download to appear.',
-                current.get('phase') if current else 'no state yet',
-            )
-        else:
-            logger.info(
-                '[SHAREPOINT_SYNC_GATE] No pipeline_state configured; waiting until hard deadline or sharepoint_download signal.'
-            )
+        current = self._pipeline_state()
+        logger.info(
+            '[SHAREPOINT_SYNC_GATE] Pipeline state is %s; waiting for sharepoint_download to complete.',
+            current.get('phase') if current else 'no state yet',
+        )
 
         return False
 
 
 def upload_after_run(local_folder: str, drive_folder: str, token_path: str, pipeline_state=None) -> None:
+    """Delegated SharePoint upload. The orchestrator sets ``sharepoint_upload``/``running``
+    after postgis_sync_running completes; RSA performs the upload and reports completion.
+    """
     if pipeline_state is not None and getattr(pipeline_state, 'db_path', ''):
-        import time
-        timeout = 3600
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            current = pipeline_state.get()
-            if current and current.get('phase') == 'sharepoint_upload' and current.get('status') in ('starting', 'running', 'failed'):
-                break
-            time.sleep(30)
-        else:
-            logger.warning('[UPLOAD] Timeout waiting for sharepoint_upload signal; proceeding with upload anyway.')
-
-        enqueue_sqlite_job('update_pipeline_state', {
-            'updated_at': datetime.now(timezone.utc).isoformat(),
-            'phase': 'sharepoint_upload',
-            'status': 'running',
-            'message': f'drive_folder={drive_folder}',
-        })
+        current = pipeline_state.get()
+        if not current or current.get('phase') != 'sharepoint_upload' or current.get('status') != 'running':
+            logger.warning(
+                '[UPLOAD] Expected sharepoint_upload/running but got %s/%s; proceeding anyway.',
+                current.get('phase') if current else 'no state',
+                current.get('status') if current else 'no state',
+            )
 
     from scripts.ops.sharepoint_sync import sync_local_to_sharepoint, write_daily_run_log
 
