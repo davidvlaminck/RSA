@@ -13,9 +13,9 @@ FOR b IN bestekken
 
   /* Tel het aantal bestekkoppelingen dat aan ieder bestek hangt */
   LET koppelingen = (
-    FOR bk IN 1..1 INBOUND b._id bestekkoppelingen
-      FILTER bk.status in ['actief', 'toekomstig']
-      RETURN bk
+    FOR a, bk IN 1..1 ANY b bestekkoppelingen
+      FILTER bk.status in ["actief", "toekomstig"]
+      RETURN bk._key
   )
   LET koppelingen_aantal = LENGTH(koppelingen)
   SORT koppelingen_aantal desc
