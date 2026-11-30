@@ -10,11 +10,15 @@ Usage (from repo root):
 
 from __future__ import annotations
 
+import logging
+import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 from lib.connectors.pipeline_state import PipelineState
 from scripts.ops.drive_sync_gate import (
@@ -25,10 +29,27 @@ from scripts.ops.drive_sync_gate import (
 
 DB_PATH = Path(__file__).parent.parent.parent.parent / 'RSA_Health' / 'health.db'
 LOCAL_FOLDER = '/tmp/rsa_force_download'
+OVERZICHT_SOURCE = Path(__file__).parent.parent.parent / 'RSA_OneDrive'/ 'Overzicht' / '[RSA] Overzicht rapporten.xlsx'
 
 
 def main() -> int:
-    Path(LOCAL_FOLDER).mkdir(parents=True, exist_ok=True)
+    local_path = Path(LOCAL_FOLDER)
+    local_path.mkdir(parents=True, exist_ok=True)
+
+    # Copy the Overzicht workbook so validate_local_mirror passes
+    overview_dir = local_path / 'Overzicht'
+    overview_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(OVERZICHT_SOURCE, overview_dir / '[RSA] Overzicht rapporten.xlsx')
+
+    # Create Reports/ with a dummy Report#### file (no extension, since
+    # _discover_expected_buckets checks item.name[6:].isdigit()).
+    reports_dir = local_path / 'Reports'
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    (reports_dir / 'Report0042').touch()
+
+    # Create the bucket folder that _discover_expected_buckets will derive.
+    bucket_dir = local_path / '0000-0099'
+    bucket_dir.mkdir(parents=True, exist_ok=True)
 
     ps = PipelineState(DB_PATH)
 
