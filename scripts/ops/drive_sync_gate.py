@@ -203,24 +203,30 @@ class DailySharePointSyncGate:
 
 
 def upload_after_run(local_folder: str, drive_folder: str, token_path: str, pipeline_state=None) -> None:
-    """Delegated SharePoint upload. The orchestrator sets ``sharepoint_upload``/``running``
-    after postgis_sync_running completes; RSA performs the upload and reports completion.
+    """Delegated SharePoint upload. Always performs the upload regardless of pipeline
+    state; reports completion/failure back to the pipeline state.
     """
     if pipeline_state is not None and getattr(pipeline_state, 'db_path', ''):
         current = pipeline_state.get()
-        if not current or current.get('phase') != 'sharepoint_upload' or current.get('status') != 'running':
-            logger.warning(
-                '[UPLOAD] Expected sharepoint_upload/running but got %s/%s; proceeding anyway.',
-                current.get('phase') if current else 'no state',
-                current.get('status') if current else 'no state',
+        if current:
+            logger.info(
+                '[UPLOAD] Pipeline state is %s/%s; performing SharePoint upload.',
+                current.get('phase'), current.get('status'),
             )
 
     from scripts.ops.sharepoint_sync import sync_local_to_sharepoint, write_daily_run_log
 
     write_daily_run_log(local_folder, 'POST_RUN_UPLOAD_START', f'sharepoint_folder=RSA')
-    ok = sync_local_to_sharepoint(local_folder=local_folder)
+    logger.info('[UPLOAD] Starting SharePoint upload from %s', local_folder)
+    try:
+        ok = sync_local_to_sharepoint(local_folder=local_folder)
+    except Exception as exc:
+        logger.error('[UPLOAD] SharePoint upload threw exception: %s', exc)
+        ok = False
+
     if ok:
         write_daily_run_log(local_folder, 'POST_RUN_UPLOAD_DONE', f'sharepoint_folder=RSA')
+        logger.info('[UPLOAD] SharePoint upload completed successfully')
         if pipeline_state is not None:
             enqueue_sqlite_job('update_pipeline_state', {
                 'updated_at': datetime.now(timezone.utc).isoformat(),
@@ -230,6 +236,7 @@ def upload_after_run(local_folder: str, drive_folder: str, token_path: str, pipe
             })
     else:
         write_daily_run_log(local_folder, 'POST_RUN_UPLOAD_FAILED', f'sharepoint_folder=RSA')
+        logger.error('[UPLOAD] SharePoint upload failed')
         if pipeline_state is not None:
             enqueue_sqlite_job('update_pipeline_state', {
                 'updated_at': datetime.now(timezone.utc).isoformat(),
