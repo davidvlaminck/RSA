@@ -19,20 +19,20 @@ FOR asset_doc IN assets
   FILTER asset_doc.AIMDBStatus_isActief == true
   FILTER asset_doc.assettype_key != null
 
-  /* Filter assets op basis van assettypes */
-  LET at = DOCUMENT(CONCAT("assettypes/", asset_doc.assettype_key))
-
   /* Filter assets op basis van bestekkoppelingen */
   LET bs_bestekkoppeling = asset_doc.bs.Bestek_bestekkoppeling
   LET bs_bestekkoppeling_filtered = bs_bestekkoppeling == null ? null : (
     for bk in bs_bestekkoppeling
-      // filter status is actief
-      FILTER bk.status IN ['actief', 'toekomstig']
       // filter bestek is target bestek
       FILTER bk._to == target_bestek._id
+      // filter status is actief
+      FILTER bk.status IN ['actief', 'toekomstig']
       RETURN bk
   )
   LET bk_aantal = LENGTH(bs_bestekkoppeling_filtered)
+
+  /* Filter assets op basis van assettypes */
+  LET at = DOCUMENT(CONCAT("assettypes/", asset_doc.assettype_key))
 
   // FILTER bk_aantal >= 1
 
@@ -66,7 +66,7 @@ FOR asset_doc IN assets
     ? null
     : bestek_details[0].categorie
 
-  SORT at.short_uri asc, bk_aanta desc
+  SORT at.short_uri asc, bk_aantal desc
 
   RETURN {
     "uuid": asset_doc._key,
