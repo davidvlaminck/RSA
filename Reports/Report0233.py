@@ -33,12 +33,10 @@ LET toezichter = FIRST(FOR b IN betrokkenen FILTER b.rol == 'toezichter' RETURN 
 LET toezichtsgroep = FIRST(FOR b IN betrokkenen FILTER b.rol == 'toezichtsgroep' RETURN b.agent)
 
 RETURN {
-'assetId_identificator': asset._key,
+'uuid': asset._key,
 'typeURI': asset["@type"],
 'naam': asset.AIMNaamObject_naam,
 'naampad': asset.NaampadObject_naampad,
-'locatie': locatie,
-'geometrie': geometrie,
 'wkt': wkt,
 'wkt_nbr_characters': wkt_nbr_characters,
 'toezichter': toezichter.purl.Agent_naam ? toezichter.purl.Agent_naam : null,
@@ -49,7 +47,7 @@ RETURN {
         self.report = DQReport(name='report0233',
                                title='eWKT tekst string overschrijdt geen 30000 karakters qua lengte',
                                datasource='ArangoDB',
-                               persistent_column='K',
+                               persistent_column='I',
                                link_type='eminfra',
                                excel_filename='[RSA] eWKT tekst string overschrijdt geen 30000 karakters qua lengte.xlsx')
 
