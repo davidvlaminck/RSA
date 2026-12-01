@@ -10,6 +10,7 @@ Usage (from repo root):
 
 from __future__ import annotations
 
+import argparse
 import logging
 import shutil
 import sys
@@ -32,23 +33,37 @@ OVERZICHT_SOURCE = Path(__file__).parent.parent.parent / 'RSA_OneDrive'/ 'Overzi
 
 
 def main() -> int:
-    local_path = Path(LOCAL_FOLDER)
-    local_path.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--folder",
+        help="local folder to upload (default: the /tmp test mirror)",
+    )
+    args = parser.parse_args()
 
-    # Copy the Overzicht workbook so validate_local_mirror passes
-    overview_dir = local_path / 'Overzicht'
-    overview_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(OVERZICHT_SOURCE, overview_dir / '[RSA] Overzicht rapporten.xlsx')
+    local_path = Path(args.folder or LOCAL_FOLDER)
 
-    # Create Reports/ with a dummy Report#### file (no extension, since
-    # _discover_expected_buckets checks item.name[6:].isdigit()).
-    reports_dir = local_path / 'Reports'
-    reports_dir.mkdir(parents=True, exist_ok=True)
-    (reports_dir / 'Report0042').touch()
+    if args.folder:
+        # Real folder (e.g. the live mirror): upload as-is, no synthetic layout.
+        if not local_path.exists():
+            print(f"Folder not found: {local_path}")
+            return 1
+    else:
+        local_path.mkdir(parents=True, exist_ok=True)
 
-    # Create the bucket folder that _discover_expected_buckets will derive.
-    bucket_dir = local_path / '0000-0099'
-    bucket_dir.mkdir(parents=True, exist_ok=True)
+        # Copy the Overzicht workbook so validate_local_mirror passes
+        overview_dir = local_path / 'Overzicht'
+        overview_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(OVERZICHT_SOURCE, overview_dir / '[RSA] Overzicht rapporten.xlsx')
+
+        # Create Reports/ with a dummy Report#### file (no extension, since
+        # _discover_expected_buckets checks item.name[6:].isdigit()).
+        reports_dir = local_path / 'Reports'
+        reports_dir.mkdir(parents=True, exist_ok=True)
+        (reports_dir / 'Report0042').touch()
+
+        # Create the bucket folder that _discover_expected_buckets will derive.
+        bucket_dir = local_path / '0000-0099'
+        bucket_dir.mkdir(parents=True, exist_ok=True)
 
     ps = PipelineState(DB_PATH)
 
@@ -65,7 +80,7 @@ def main() -> int:
     print(f'Calling upload_after_run() at {datetime.now(timezone.utc).isoformat()}...')
 
     upload_after_run(
-        local_folder=LOCAL_FOLDER,
+        local_folder=str(local_path),
         drive_folder='RSA',
         token_path='',
         pipeline_state=ps,
