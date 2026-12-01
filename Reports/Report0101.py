@@ -94,7 +94,7 @@ class Report0101(BaseReport):
                 }
         """
 
-        self.report = DQReport(name='report0101',
+        self.report = DQReport(name='Report0101',
                                title='Vplan koppelingen',
                                spreadsheet_id='17gA1IKf5VSF-HslE-C90l2msSNFzCsiakpcn-IlMDtI',
                                datasource='ArangoDB',
