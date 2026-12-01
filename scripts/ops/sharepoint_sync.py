@@ -23,9 +23,6 @@ def _aimdata_library_id(client):
 
 def sync_local_to_sharepoint(local_folder: str | Path) -> bool:
     client = _client()
-    ok, _ = client.validate_local_mirror(local_folder)
-    if not ok:
-        return False
     lib_id = _aimdata_library_id(client)
     return client.sync_local_to_library(local_folder, "RSA", lib_id)
 
@@ -33,9 +30,6 @@ def sync_local_to_sharepoint(local_folder: str | Path) -> bool:
 def sync_sharepoint_to_local(local_folder: str | Path) -> bool:
     """Download SharePoint RSA folder to local mirror."""
     client = _client()
-    ok, _ = client.validate_local_mirror(local_folder)
-    if not ok:
-        return False
     lib_id = _aimdata_library_id(client)
     return client.sync_library_to_local("RSA", local_folder, lib_id)
 
