@@ -44,7 +44,7 @@ class Report0234(BaseReport):
           }
         """
 
-        self.report = DQReport(name='report0234',
+        self.report = DQReport(name='Report0234',
                                title='Elektrische Keuring zonder HeeftKeuring relatie',
                                datasource='ArangoDB',
                                persistent_column='I',

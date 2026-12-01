@@ -55,7 +55,7 @@ class Report0235(BaseReport):
           }
         """
 
-        self.report = DQReport(name='report0235',
+        self.report = DQReport(name='Report0235',
                                title='Combinatie toezichter en toezichtsgroep waarbij minstens een van beide leeg is',
                                datasource='ArangoDB',
                                persistent_column='J',

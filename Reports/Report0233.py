@@ -44,7 +44,7 @@ RETURN {
 }
         """
 
-        self.report = DQReport(name='report0233',
+        self.report = DQReport(name='Report0233',
                                title='eWKT tekst string overschrijdt geen 30000 karakters qua lengte',
                                datasource='ArangoDB',
                                persistent_column='I',
