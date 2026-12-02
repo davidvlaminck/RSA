@@ -70,7 +70,7 @@ def stage_summary_update(payload: Dict[str, Any], staged_dir: str | Path = 'RSA_
         # optional: os.fsync(f.fileno())  # not strictly needed
     tmp.replace(final)
     try:
-        logger.info('Staged summary payload to %s (staged_dir=%s)', str(final), str(staged_dir))
+        logger.info('Staged summary payload to %s (staged_dir=%s, sheet=%s)', str(final), str(staged_dir), payload.get('sheet'))
     except Exception:
         pass
     return final
