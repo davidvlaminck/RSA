@@ -1,0 +1,67 @@
+/*
+Beschrijving:
+Standalone-query die een DAVIE-conform aanleverbestand aanreikt om de toestand van Elektrische Keuringen te updaten.
+Zodra er nieuwe Elektrische Keuringen worden opgeladen, is de toestand van de vorige Elektrische Keuring niet meer actueel.
+Diens toestand moet dan van 'in-gebruik' naar 'uit-gebruik' worden aangepast.
+
+Voor ieder asset (Laagspanningsbord, HSCabine, ForfaitaireAansluiting, ALSB) worden de elektrische Keuringen opgelijst en wordt er een voorstel geformuleerd voor een nieuwe toestand.
+Voor iedere Elektrische Keuring wordt er nagegaan of er een andere Elektrische Keuring beschikbaar is met een recentere datum. Is dat het geval, dan wordt diens toestand op 'uit-gebruik' gezet.
+Indien er voor de Elektrische Keuring geen eigenschap keuringsdatum beschikbaar is blijft de toestand ongewijzigd.
+Indien er meerdere identieke data beschikbaar die tevens ook het meest recent zijn, dan wordt de toestand niet aangepast.
+
+De structuur van het bestand is DAVIE conform en kan meteen worden aangeleverd. Kolommen met een prefix X_ worden genegeerd bij aanlevering.
+*/
+FOR heeftkeuring_rel in heeftkeuring_relaties
+  LET bron_asset_doc = DOCUMENT(heeftkeuring_rel._from)
+  LET doel_asset_doc = DOCUMENT(heeftkeuring_rel._to)
+
+  // filter op actieve bron- en doel-assets
+  FILTER bron_asset_doc.AIMDBStatus_isActief == true AND doel_asset_doc.AIMDBStatus_isActief == true
+  // filter op elektrische keuring met toestand in-gebruik of in-ontwerp (niet uit-gebruik)
+  FILTER doel_asset_doc.toestand IN ['in-gebruik', 'in-ontwerp']
+  // filter op elektrische keuring met als keuringsdatum een waarde
+  FILTER doel_asset_doc.KeuringObject_keuringsdatum != null
+
+  // Groupeer per bron-asset (only the fields we actually need are carried)
+  COLLECT bron_asset_uuid = heeftkeuring_rel._from INTO group_ek = {
+    "doel_asset_uuid": doel_asset_doc._key,
+    "doel_asset_typeURI": doel_asset_doc["@type"],
+    "doel_asset_status": doel_asset_doc.AIMDBStatus_isActief,
+    "doel_asset_toestand": doel_asset_doc.toestand,
+    "doel_asset_naam": doel_asset_doc.AbstracteAanvullendeGeometrie_naam,
+    "doel_asset_notitie": doel_asset_doc.AbstracteAanvullendeGeometrie_notitie,
+    "doel_asset_resultaat": last(split(doel_asset_doc.ElektrischeKeuring_resultaat, '/')),
+    "doel_asset_keuringsdatum": doel_asset_doc.KeuringObject_keuringsdatum,
+  }
+
+  // Filter bron_assets die meerdere actieve keuringen hebben
+  LET aantal_keuringen = LENGTH(group_ek)
+  FILTER aantal_keuringen > 1
+
+  // sorteer alle Elektrische Keuringen volgens aflopende keuringsdatum. Recentste datum eerst
+  LET group_ek_sorted = (for i in group_ek SORT i.doel_asset_keuringsdatum desc RETURN i)
+
+  // recentste keuringsdatum van iedere group
+  LET keuringsdatum_recentst = FIRST(for i in group_ek_sorted RETURN i.doel_asset_keuringsdatum)
+
+  // Sorteer de assets met het grootst aantal keuringen
+  SORT aantal_keuringen desc
+
+  FOR ek in group_ek_sorted
+    // behoud de huidige toestand als de keuringsdatum tevens de recentste keuringsdatum is.
+    // Zoniet wijzig de toestand naar "uit-gebruik"
+    LET toestand_voorstel = keuringsdatum_recentst == ek.doel_asset_keuringsdatum ? ek.doel_asset_toestand : 'uit-gebruik'
+
+    RETURN {
+      "assetId.identificator": CONCAT(ek.doel_asset_uuid, '-b25kZXJkZWVsI0VsZWt0cmlzY2hlS2V1cmluZw'),
+      "typeURI": ek.doel_asset_typeURI,
+      "isActief": ek.doel_asset_status,
+      "naam": ek.doel_asset_naam,
+      "notitie": ek.doel_asset_notitie,
+      "resultaat": ek.doel_asset_resultaat,
+      "X_aantal_keuringen": aantal_keuringen,
+      "keuringsdatum": ek.doel_asset_keuringsdatum,
+      "X_keuringsdatum_recentst": keuringsdatum_recentst,
+      "toestand": toestand_voorstel,
+      "X_toestand_huidig": ek.doel_asset_toestand,
+    }
