@@ -1175,8 +1175,10 @@ class ReportLoopRunner:
                     'frequency'] == mail_content.frequency, sheet_info[sheet_id]))
                 for found_info in found_infos:
                     try:
+                        # The receivers table is not always on 'Overzicht', so write
+                        # back to the sheet the entry was actually read from.
                         sheets_wrapper.write_data_to_sheet(spreadsheet_id=sheet_id, start_cell=found_info['cell'],
-                                                           sheet_name='Overzicht',
+                                                           sheet_name=found_info.get('sheet') or 'Overzicht',
                                                            data=[[mail_content.mail_sent.strftime("%Y-%m-%d %H:%M:%S")]])
                     except Exception as ex:
                         logger.error(f"exception {ex} happened in adjusting mailed info in sheet {sheet_id}")

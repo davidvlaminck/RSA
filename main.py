@@ -108,6 +108,35 @@ def _default_settings_path() -> str:
     return str(DEFAULT_SETTINGS_PATH)
 
 
+def _run_complete_hooks(onedrive_path, cfg: dict, pipeline_state) -> bool:
+    """Run report upload then (separately) ArangoDB backup upload."""
+    import logging
+    from lib.ops.arango_backup_upload import upload_arango_backup
+
+    ok = upload_after_run(
+        local_folder=onedrive_path,
+        drive_folder=cfg['sharepoint_folder'],
+        token_path='',
+        pipeline_state=pipeline_state,
+    )
+
+    # Separate, optional ArangoDB backup upload (clearly isolated)
+    backup_path = cfg.get('arango_backup_path')
+    if backup_path:
+        try:
+            from API.clients.sharepoint import SharepointClient
+            client = SharepointClient()
+            upload_arango_backup(
+                client=client,
+                backup_path=backup_path,
+                remote_folder_path='ArangoDB',
+            )
+        except Exception as exc:
+            logging.error(f'ArangoDB backup upload failed: {exc}')
+
+    return ok
+
+
 def _run_preflight_tests(reportlooprunner, cfg: dict) -> None:
     """Test SharePoint and database connectivity at startup; write results to the logs."""
     logger.info('=== Pre-flight connectivity tests ===')
@@ -268,11 +297,8 @@ if __name__ == '__main__':
             pipeline_state=pipeline_state,
         )
         reportlooprunner.on_before_run = sync_gate.ensure_synced
-        reportlooprunner.on_run_complete = lambda: upload_after_run(
-            local_folder=onedrive_path,
-            drive_folder=cfg['sharepoint_folder'],
-            token_path='',
-            pipeline_state=pipeline_state,
+        reportlooprunner.on_run_complete = lambda: _run_complete_hooks(
+            onedrive_path, cfg, pipeline_state
         )
         logger.info('SharePoint sync gate and upload hooks attached to ReportLoopRunner.')
 
