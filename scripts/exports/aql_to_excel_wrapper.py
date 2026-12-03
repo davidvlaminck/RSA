@@ -20,13 +20,18 @@ from aql_to_excel_worker import main as worker_main
 
 TODAY = datetime.today().strftime('%Y%m%d_%H%M')
 
-# BIND_VARS = '{"agent_naam": "Femke Janssens"}'
-#
+BIND_VARS = (
+    '{'
+    # '"short_uri": "onderdeel#Netwerkelement"'
+    # ','
+    '"eDeltaDossiernummer": "TDV.062"'
+    '}')
+
 if __name__ == "__main__":
     sys.argv = [
         "aql_to_excel_wrapper.py",
         "--aql-file", str(AQL_FILE),
         "--out", fr".\out\{TODAY}_{AQL_FILE_NAME}.xlsx",
-        # "--bind", BIND_VARS,
+        # "--bind", BIND_VARS
     ]
     sys.exit(worker_main())
