@@ -4,63 +4,66 @@ from lib.reports.BaseReport import BaseReport
 
 class Report0035(BaseReport):
     def init_report(self) -> None:
-        self.report = DQReport(name='report0035',
+        aql_query = """
+        LET now   = DATE_NOW()
+        LET upper = now + 30 * 24 * 60 * 60 * 1000 /* 30 days in ms */
+        
+        // Filter eerst bestekkoppelingen waar er een einddatum binnen de 30 dagen valt.
+        // return the asset._id
+        LET asset_candidates = (
+          FOR bk IN bestekkoppelingen
+            FILTER bk.status IN ["actief", "toekomstig"]
+            LET eind_ts = bk.DtcBestekkoppeling_actiefTot ? DATE_TIMESTAMP(bk.DtcBestekkoppeling_actiefTot) : null
+            FILTER eind_ts != null AND eind_ts > now AND eind_ts < upper
+            
+            LET asset_doc = DOCUMENT(bk._from)
+            FILTER asset_doc.AIMDBStatus_isActief == true
+            
+            RETURN DISTINCT bk._from
+        )
+        
+        // Loop over de kanidaat assets en haal alle bestekken en bestekkoppelingen op
+        FOR a in asset_candidates
+          LET asset_doc = DOCUMENT(a)
+          FOR bestek_doc, rel_bk IN 1..1 OUTBOUND asset_doc bestekkoppelingen
+            LET start_ts = rel_bk.DtcBestekkoppeling_actiefVan ? DATE_TIMESTAMP(rel_bk.DtcBestekkoppeling_actiefVan) : null
+            LET eind_ts  = rel_bk.DtcBestekkoppeling_actiefTot  ? DATE_TIMESTAMP(rel_bk.DtcBestekkoppeling_actiefTot)  : null
+        
+            // Groupeer per asset (only the fields we actually need are carried)
+            COLLECT bk_from = rel_bk._from INTO group
+        
+            // Null-first, then ascending; keep only the first element
+            LET chosen = FIRST(FOR g IN group SORT g.eind_ts ASC RETURN g)
+        
+            // Post-aggregation filter
+            FILTER chosen.eind_ts != null AND chosen.eind_ts > now AND chosen.eind_ts < upper
+        
+            LET start_ts_formatted = chosen.start_ts ? DATE_FORMAT(chosen.start_ts, "%d-%m-%y") : null
+            LET eind_ts_formatted  = chosen.eind_ts  ? DATE_FORMAT(chosen.eind_ts,  "%d-%m-%y") : null
+        
+            SORT chosen.bestek_doc.eDeltaDossiernummer asc, eind_ts_formatted desc
+        
+            RETURN {
+              uuid: chosen.asset_doc._key,
+              naam: chosen.asset_doc.AIMNaamObject_naam,
+              naampad: chosen.asset_doc.NaampadObject_naampad,
+              actief: chosen.asset_doc.AIMDBStatus_isActief,
+              toestand: chosen.asset_doc.toestand,
+              bestekkoppeling_start_datum: start_ts_formatted,
+              bestekkoppeling_eind_datum: eind_ts_formatted,
+              bestekkoppeling_status: chosen.rel_bk.status,
+              bestek_eDeltaBesteknummer: chosen.bestek_doc ? chosen.bestek_doc.eDeltaBesteknummer : null,
+              bestek_eDeltaDossiernummer: chosen.bestek_doc ? chosen.bestek_doc.eDeltaDossiernummer : null
+            }
+          """
+
+        self.report = DQReport(name='Report0035',
                                title="Bestekkoppelingen die bijna vervallen (komende 30 dagen)",
-                               spreadsheet_id='1DfUOm6Z38BYR7R809wiUDNrd8Fj4O-dC59ylHn99iqE',
-                               datasource='PostGIS',
-                               persistent_column='J',
+                               datasource='ArangoDB',
+                               persistent_column='K',
                                excel_filename='[RSA] Bestekkoppelingen die bijna vervallen (komende 30 dagen).xlsx',)
 
-        self.report.result_query = """
-WITH s AS (
-	SELECT (NOW() < date(eindDatum) AND date(eindDatum) < (NOW() + INTERVAL '30 DAYS')) AS bijna_verlopen, eindDatum, assetuuid 
-	FROM bestekkoppelingen 
-		LEFT JOIN assets ON assets.uuid = bestekkoppelingen.assetUuid
-	WHERE assets.actief = TRUE AND lower(bestekkoppelingen.koppelingstatus) = 'actief')
-SELECT assets.uuid, assets.naampad, assets.actief, assets.toestand, to_char(bestekkoppelingen.startDatum, 'YYYY-MM-DD HH24:MI:SS OF') AS startDatum, TO_CHAR(bestekkoppelingen.eindDatum, 'YYYY-MM-DD HH24:MI:SS OF') AS einddatum, bestekkoppelingen.koppelingstatus, bestekken.eDeltaBesteknummer, bestekken.eDeltaDossiernummer
-FROM s 
-	LEFT JOIN assets ON s.assetUuid = assets.uuid
-	LEFT JOIN bestekkoppelingen ON assets.uuid = bestekkoppelingen.assetUuid
-	LEFT JOIN bestekken ON bestekKoppelingen.bestekUuid = bestekken.uuid
-WHERE bijna_verlopen = TRUE AND lower(bestekkoppelingen.koppelingstatus) IN ('actief', 'toekomstig')
-ORDER BY s.eindDatum, naampad, bestekkoppelingen.eindDatum;"""
+        self.report.result_query = aql_query
 
     def run_report(self, sender) -> None:
         self.report.run_report(sender=sender)
-
-aql_query = """
-LET now = DATE_NOW()
-LET upper = now + 30 * 24 * 60 * 60 * 1000 /* 30 days in milliseconds */
-
-FOR bk IN bestekkoppelingen
-  LET status = SUBSTRING(bk.DtcBestekkoppeling_status, 69)
-  FILTER status IN ["actief", "toekomstig"]
-
-  LET start_ts = bk.DtcBestekkoppeling_actiefVan ? DATE_TIMESTAMP(bk.DtcBestekkoppeling_actiefVan) : null  
-  LET eind_ts = bk.DtcBestekkoppeling_actiefTot ? DATE_TIMESTAMP(bk.DtcBestekkoppeling_actiefTot) : null
-  
-  FILTER eind_ts != null and (eind_ts > now AND eind_ts < upper)
-
-  LET start_ts_formatted = start_ts ? DATE_FORMAT(start_ts, "%d-%m-%y") : null
-  LET eind_ts_formatted = eind_ts ? DATE_FORMAT(eind_ts, "%d-%m-%y"): null
-
-  LET asset = bk._from ? DOCUMENT(bk._from) : null
-  FILTER asset != null AND asset.AIMDBStatus_isActief == true
-  
-  LET bestek = bk._to ? DOCUMENT(bk._to) : null
-
-SORT eind_ts asc, asset.NaampadObject_naampad
-
-RETURN {
-  uuid: asset._key,
-  naampad: asset.NaampadObject_naampad,
-  actief: asset.AIMDBStatus_isActief,
-  toestand: asset.toestand,
-  bestekkoppeling_start_datum: start_ts_formatted,
-  bestekkoppeling_eind_datum: eind_ts_formatted,
-  bestekkoppeling_status: status,
-  bestek_uuid: bestek.uuid,
-  bestek_eDeltaBesteknummer: bestek ? bestek.eDeltaBesteknummer : null,
-  bestek_eDeltaDossiernummer: bestek ? bestek.eDeltaDossiernummer : null
-}
-"""

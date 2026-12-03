@@ -31,7 +31,7 @@ FOR asset IN assets
   LET toezichtsgroep = FIRST(FOR b IN betrokkenen FILTER b.rol == 'toezichtsgroep' RETURN b.agent)
 
   RETURN {
-    'assetId_identificator': asset._key,
+    'uuid': asset._key,
     'typeURI': asset["@type"],
   	'naam': asset.AIMNaamObject_naam,
   	'naampad': asset.NaampadObject_naampad,
@@ -42,7 +42,7 @@ FOR asset IN assets
   }
         """
 
-        self.report = DQReport(name='report0232',
+        self.report = DQReport(name='Report0232',
                                title='OTL assets hebben naast het locatie (lgc) eveneens het geometrie (OTL) kenmerk',
                                datasource='ArangoDB',
                                persistent_column='I',
