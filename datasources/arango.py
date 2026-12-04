@@ -106,6 +106,19 @@ class ArangoDatasource:
                             seen.append(k)
                 keys = seen
 
+            # Fallback for empty result sets: parse keys from the AQL RETURN object literal
+            if not keys:
+                try:
+                    import re as _re
+                    m = _re.search(r'RETURN\s*\{([^}]*)\}', query, _re.IGNORECASE | _re.DOTALL)
+                    if m:
+                        body = m.group(1)
+                        for km in _re.finditer(r'(?:^|[,{])\s*([A-Za-z_][A-Za-z0-9_]*)\s*:', body):
+                            if km.group(1) not in keys:
+                                keys.append(km.group(1))
+                except Exception:
+                    pass
+
             query_time_seconds = round(time.time() - start_time, 2)
 
             # Try to get last_data_update from the cursor or from params collection
