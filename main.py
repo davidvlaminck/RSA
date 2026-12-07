@@ -68,8 +68,13 @@ def _resolve_path(path_value: str, base_dir: Path) -> str:
 
 
 def _load_runtime_config(settings_path: str) -> dict:
+    import re as _re
+
     with open(settings_path, 'r', encoding='utf-8') as fh:
-        settings = json.load(fh)
+        raw = fh.read()
+    # Tolerate trailing commas in objects/arrays (common in hand-edited settings).
+    raw = _re.sub(r',(\s*[}\]])', r'\1', raw)
+    settings = json.loads(raw)
 
     settings_dir = Path(settings_path).resolve().parent
     rsa_root = Path(__file__).resolve().parent  # RSA repo root; config/ is a sibling, not a parent

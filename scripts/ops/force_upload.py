@@ -9,7 +9,7 @@ so you can test the upload flow without waiting for RSA queries to complete
 and the orchestrator to set sharepoint_upload/running.
 
 Usage (from repo root):
-    python -m scripts.ops.force_upload [--folder /path/to/local/mirror] [--backup /path/to/arango_backup.dump] [--settings /path/to/settings_RSA.json]
+    python -m scripts.ops.force_upload [--folder /path/to/local/mirror] [--backup /path/to/arango_backup_folder] [--settings /path/to/settings_RSA.json] [--create-test-mirror]
 """
 
 from __future__ import annotations
@@ -44,19 +44,48 @@ def main() -> int:
     )
     parser.add_argument(
         "--backup",
-        help="ArangoDB backup file to upload after the reports "
+        help="ArangoDB backup folder to upload after the reports "
              "(default: settings arango_backup_path)",
     )
     parser.add_argument(
         "--settings",
         help="path to settings_RSA.json (default: RSA_SETTINGS env or config/settings_RSA.json)",
     )
+    parser.add_argument(
+        "--create-test-mirror",
+        action="store_true",
+        help="build a synthetic test mirror in /tmp/rsa_force_download instead of "
+             "uploading the settings local_folder",
+    )
     args = parser.parse_args()
 
     settings_path = args.settings or _default_settings_path()
     cfg = _load_runtime_config(settings_path)
 
-    local_path = Path(args.folder or cfg['local_folder'])
+    if args.create_test_mirror:
+        # Synthetic test mirror: build the layout validate_local_mirror expects.
+        local_path = Path(args.folder or '/tmp/rsa_force_download')
+        local_path.mkdir(parents=True, exist_ok=True)
+        overview_dir = local_path / 'Overzicht'
+        overview_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.copy2(OVERZICHT_SOURCE, overview_dir / '[RSA] Overzicht rapporten.xlsx')
+        except shutil.SameFileError:
+            pass
+
+        reports_dir = local_path / 'Reports'
+        reports_dir.mkdir(parents=True, exist_ok=True)
+        (reports_dir / 'Report0042').touch()
+
+        bucket_dir = local_path / '0000-0099'
+        bucket_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        # Use the settings local_folder (same as main.py) as the upload target.
+        local_path = Path(args.folder or cfg['local_folder'])
+        if not local_path.exists():
+            logger.error('Folder not found: %s', local_path)
+            return 1
+
     drive_folder = cfg['sharepoint_folder']
     backup_path = Path(args.backup or cfg.get('arango_backup_path') or '')
 
@@ -66,23 +95,6 @@ def main() -> int:
 
     logger.info('Using settings: %s', settings_path)
     logger.info('Current pipeline state: %s', ps.get() if ps else 'N/A (pipeline_state disabled)')
-
-    if not args.folder:
-        # Synthetic test mirror: build the layout validate_local_mirror expects.
-        local_path.mkdir(parents=True, exist_ok=True)
-        overview_dir = local_path / 'Overzicht'
-        overview_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(OVERZICHT_SOURCE, overview_dir / '[RSA] Overzicht rapporten.xlsx')
-
-        reports_dir = local_path / 'Reports'
-        reports_dir.mkdir(parents=True, exist_ok=True)
-        (reports_dir / 'Report0042').touch()
-
-        bucket_dir = local_path / '0000-0099'
-        bucket_dir.mkdir(parents=True, exist_ok=True)
-    elif not local_path.exists():
-        logger.error('Folder not found: %s', local_path)
-        return 1
 
     if ps is not None:
         force_pipeline_state_for_testing(
