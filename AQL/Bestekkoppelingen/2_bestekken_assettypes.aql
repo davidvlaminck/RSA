@@ -12,7 +12,7 @@ FOR bk IN bestekkoppelingen
   LET bestek_doc = DOCUMENT(bk._to)
   FILTER bestek_doc != null
   FILTER bestek_doc.eDeltaDossiernummer != null
-  // FILTER bestek_doc.eDeltaDossiernummer == @eDeltaDossiernummer
+  FILTER bestek_doc.eDeltaDossiernummer == @eDeltaDossiernummer
   LET asset_doc = DOCUMENT(bk._from)
   FILTER asset_doc != null
   FILTER asset_doc.AIMDBStatus_isActief == true
