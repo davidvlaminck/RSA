@@ -43,6 +43,7 @@
         "postgis_wait_timeout_seconds": 10800,
         "rsa_queries_timeout_seconds": 10800
     },
+    "arango_backup_path": "/path/to/arango_backup.dump",
     "report_execution": {
         "mode": "parallel_by_datasource",
         "max_concurrent": 2,

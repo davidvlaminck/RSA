@@ -80,10 +80,12 @@ def _load_runtime_config(settings_path: str) -> dict:
 
     local_folder_raw = drive_cfg.get('local_folder') or excel_cfg.get('output_dir') or 'RSA_OneDrive'
     pipeline_state_raw = pipeline_state_cfg.get('db_path', '')
+    arango_backup_raw = settings.get('arango_backup_path', '') if isinstance(settings, dict) else ''
 
     return {
         'settings_path': settings_path,
         'local_folder': _resolve_path(local_folder_raw, rsa_root),
+        'arango_backup_path': _resolve_path(arango_backup_raw, settings_dir) if arango_backup_raw else '',
         'sharepoint_sync_enabled': bool(drive_cfg.get('enabled', True)),
         'sharepoint_sync_after': drive_cfg.get('sync_after', '01:00:00'),
         'sharepoint_folder': drive_cfg.get('sharepoint_folder', 'RSA'),
