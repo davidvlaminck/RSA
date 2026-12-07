@@ -12,14 +12,34 @@ RETURN {
 
 FOR a in assets
   FILTER a.assettype_key == at_key
-  FILTER a.AIMDBStatus_isActief == true
+  // FILTER a.AIMDBStatus_isActief == true
   FILTER a.toestand == 'overgedragen'
+  FILTER STARTS_WITH(UPPER(a.AIMNaamObject_naam), "XT")
 
   // betrokkenerelaties
+  /*
   LET agenten = MERGE(
     FOR v, e IN 1..1 OUTBOUND a betrokkenerelaties
       FILTER e.rol IN ['toezichtsgroep', 'toezichter']
       RETURN { [e.rol]: (v.purl.Agent_naam != null ? v.purl.Agent_naam : v.naam) }
+  )
+  */
+
+  LET betrokkeneRelaties = MERGE(
+    FOR v, e IN 1..1 OUTBOUND a betrokkenerelaties
+      FILTER e.rol IN ['toezichtsgroep', 'toezichter']
+      RETURN {
+        [e.rol]: {
+          "typeURI": e["@type"],
+          "assetId.identificator": e.RelatieObject_assetId.DtcIdentificator_identificator,
+          "bron.typeURI": e.RelatieObject_bron["@type"],
+          "bronAssetId.identificator": e.RelatieObject_bronAssetId.DtcIdentificator_identificator,
+          "doel.typeURI": e.RelatieObject_doel["@type"],
+          "doelAssetId.identificator": e.RelatieObject_doelAssetId.DtcIdentificator_identificator,
+          "agent_naam": DOCUMENT(CONCAT("agents/", LEFT(e.RelatieObject_doelAssetId.DtcIdentificator_identificator, 13))).purl.Agent_naam,
+          "rol": e.rol
+        }
+      }
   )
 
   // bestekken
@@ -48,12 +68,38 @@ FOR a in assets
     "toestand": a.toestand,
     "naam": a.AIMNaamObject_naam,
     "naampad": a.NaampadObject_naampad,
+
     // betrokkenerelaties: toezichter en toezichtsgroep
-    "toezichter": agenten.toezichter,
-    "toezichtsgroep": agenten.toezichtsgroep,
+    // "toezichter": agenten.toezichter,
+    // "toezichtsgroep": agenten.toezichtsgroep,
+
     // bestekken
     "bestekken.aantal": length(bestekken),
     "bestek": concat_separator("; ", bestekken),
     "VWT/NET/2020/006": hasBestek1,
     "VWT/NET/2021/1": hasBestek2,
+
+    // toezichter (deactiveren)
+    //"tz.toezichter": betrokkeneRelaties.toezichter,
+    "tz.rol": betrokkeneRelaties.toezichter.rol,
+    "tz.agent_naam": betrokkeneRelaties.toezichter.agent_naam,
+    "tz.typeURI": betrokkeneRelaties.toezichter.typeURI,
+    "tz.assetId.identificator": betrokkeneRelaties.toezichter["assetId.identificator"],
+    "tz.bron.typeURI": betrokkeneRelaties.toezichter["bron.typeURI"],
+    "tz.bronAssetId.identificator": betrokkeneRelaties.toezichter["bronAssetId.identificator"],
+    "tz.doel.typeURI": betrokkeneRelaties.toezichter["doel.typeURI"],
+    "tz.doelAssetId.identificator": betrokkeneRelaties.toezichter["doelAssetId.identificator"],
+    "tz.isActief": false,
+
+    // toezichtsgroep (deactiveren)
+    //"tg.toezichtsgroep": betrokkeneRelaties.toezichtsgroep,
+    "tg.rol": betrokkeneRelaties.toezichtsgroep.rol,
+    "tg.agent_naam": betrokkeneRelaties.toezichtsgroep.agent_naam,
+    "tg.typeURI": betrokkeneRelaties.toezichtsgroep.typeURI,
+    "tg.assetId.identificator": betrokkeneRelaties.toezichtsgroep["assetId.identificator"],
+    "tg.bron.typeURI": betrokkeneRelaties.toezichtsgroep["bron.typeURI"],
+    "tg.bronAssetId.identificator": betrokkeneRelaties.toezichtsgroep["bronAssetId.identificator"],
+    "tg.doel.typeURI": betrokkeneRelaties.toezichtsgroep["doel.typeURI"],
+    "tg.doelAssetId.identificator": betrokkeneRelaties.toezichtsgroep["doelAssetId.identificator"],
+    "tg.isActief": false,
   }
