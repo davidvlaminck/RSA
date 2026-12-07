@@ -114,15 +114,14 @@ def main() -> int:
             client = SharepointClient()
             upload_arango_backup(
                 client=client,
-                backup_path=str(backup_path),
+                backup_folder=str(backup_path),
                 remote_folder_path='ArangoDB',
             )
-            logger.info('ArangoDB backup uploaded: %s', backup_path.name)
         except Exception as exc:  # noqa: BLE001
             logger.error('ArangoDB backup upload failed: %s', exc)
             return 1
     elif backup_path:
-        logger.warning('ArangoDB backup file not found, skipping: %s', backup_path)
+        logger.warning('ArangoDB backup folder not found, skipping: %s', backup_path)
 
     logger.info('Pipeline state after: %s', ps.get() if ps else 'N/A')
 

@@ -123,14 +123,14 @@ def _run_complete_hooks(onedrive_path, cfg: dict, pipeline_state) -> bool:
     )
 
     # Separate, optional ArangoDB backup upload (clearly isolated)
-    backup_path = cfg.get('arango_backup_path')
-    if backup_path:
+    backup_folder = cfg.get('arango_backup_path')
+    if backup_folder:
         try:
             from API.clients.sharepoint import SharepointClient
             client = SharepointClient()
             upload_arango_backup(
                 client=client,
-                backup_path=backup_path,
+                backup_folder=backup_folder,
                 remote_folder_path='ArangoDB',
             )
         except Exception as exc:
