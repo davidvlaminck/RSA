@@ -14,7 +14,7 @@ repo_root = Path(__file__).resolve().parents[1]
 if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
 PROJECT_ROOT = repo_root.resolve().parents[0]
-AQL_FILE = PROJECT_ROOT / r"AQL\ElektrischeKeuring\ElektrischeKeuring_update_toestand.aql"
+AQL_FILE = PROJECT_ROOT / r"AQL\Gebouw\Gebouw.aql"
 AQL_FILE_NAME = AQL_FILE.stem
 from aql_to_excel_worker import main as worker_main
 
@@ -22,9 +22,9 @@ TODAY = datetime.today().strftime('%Y%m%d_%H%M')
 
 BIND_VARS = (
     '{'
-    # '"short_uri": "onderdeel#Netwerkelement"'
+    '"short_uri": "installatie#Gebouw"'
     # ','
-    '"eDeltaDossiernummer": "TDV.062"'
+    #'"eDeltaDossiernummer": "TDV.062"'
     '}')
 
 if __name__ == "__main__":
@@ -32,6 +32,6 @@ if __name__ == "__main__":
         "aql_to_excel_wrapper.py",
         "--aql-file", str(AQL_FILE),
         "--out", fr".\out\{TODAY}_{AQL_FILE_NAME}.xlsx",
-        # "--bind", BIND_VARS
+        "--bind", BIND_VARS
     ]
     sys.exit(worker_main())
