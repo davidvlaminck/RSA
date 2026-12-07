@@ -547,6 +547,15 @@ class SharepointClient:
 
         return False
 
+    def _is_resource_locked(self, exc: Exception) -> bool:
+        """Return True if the exception is a SharePoint resourceLocked (423) error.
+
+        A locked file cannot be overwritten right now; we skip it rather than
+        aborting the whole upload.
+        """
+        msg = str(exc).lower()
+        return "423" in str(exc) or "resourcelocked" in msg or "notallowed" in msg
+
     def _retry_on_library_error(self, func, *args, **kwargs):
         """
         Retry a wrapped API call with exponential backoff.
@@ -918,9 +927,12 @@ class SharepointClient:
         remote_item = remote_items.get(name)
         try:
             self._upload_or_update_file(local_file, parent_id, document_library_id)
-        except (RequestException, OSError) as exc:
+        except Exception as exc:
+            if self._is_resource_locked(exc):
+                logger.warning("Skipping locked file: %s", name)
+                return 0, 0
             logger.error("Failed to upload %s: %s", name, exc)
-            raise
+            raise exc
         else:
             if remote_item and "file" in remote_item:
                 logger.info("Updated: %s", name)
