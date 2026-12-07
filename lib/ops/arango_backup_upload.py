@@ -12,12 +12,19 @@ def upload_arango_backup(client, backup_folder, remote_folder_path="ArangoDB", d
         logger.warning("ArangoDB backup folder not found, skipping upload: %s", backup_folder)
         return False
 
-    files = [p for p in backup_folder.iterdir() if p.is_file()]
-    if not files:
-        logger.warning("No backup files found in folder, skipping upload: %s", backup_folder)
+    # Each daily backup creates a dated subfolder. Pick the most recently
+    # created one by filesystem creation time (st_ctime), not by folder name.
+    subfolders = [p for p in backup_folder.iterdir() if p.is_dir()]
+    if not subfolders:
+        logger.warning("No backup subfolders found, skipping upload: %s", backup_folder)
         return False
 
-    backup_path = max(files, key=lambda p: p.stat().st_mtime)
+    latest_folder = max(subfolders, key=lambda p: p.stat().st_ctime)
+
+    files = [p for p in latest_folder.iterdir() if p.is_file()]
+    if not files:
+        logger.warning("No backup files found in latest folder, skipping upload: %s", latest_folder)
+        return False
 
     if document_library_id is None:
         library = client.get_document_library_by_name("AIMData")
@@ -33,8 +40,16 @@ def upload_arango_backup(client, backup_folder, remote_folder_path="ArangoDB", d
         else:
             parent_id = "root"
 
-        client._upload_or_update_file(backup_path, parent_id, document_library_id)
-        logger.info("ArangoDB backup uploaded successfully: %s (from %s)", backup_path.name, backup_folder)
+        uploaded = 0
+        for backup_path in files:
+            client._upload_or_update_file(backup_path, parent_id, document_library_id)
+            uploaded += 1
+        logger.info(
+            "ArangoDB backup uploaded %s files from %s (folder: %s)",
+            uploaded,
+            latest_folder.name,
+            backup_folder,
+        )
         return True
     except Exception as exc:  # noqa: BLE001
         logger.error("ArangoDB backup upload failed: %s", exc)
