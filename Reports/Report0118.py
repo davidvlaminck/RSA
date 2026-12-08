@@ -5,20 +5,28 @@ from lib.reports.BaseReport import BaseReport
 class Report0118(BaseReport):
     def init_report(self) -> None:
         aql_query = """
-FOR at IN assettypes
-  FILTER CONTAINS(at.short_uri, "installatie")
-  FOR a IN assets
-    FILTER a.assettype_key == at._key
-    FILTER a.AIMDBStatus_isActief == true
+FOR a IN assets
+  FILTER a.AIMDBStatus_isActief == true
+  FILTER a.AIMNaamObject_naampad != null AND a.AIMNaamObject_naampad != ""
+  LET has_active_bestek = LENGTH(
     FOR b IN bestekkoppelingen
       FILTER b._from == a._id
-      FILTER b.bestekuuid == null
-      RETURN DISTINCT {
-        uuid: a._key,
-        typeURI: at.short_uri,
-        naampad: a.AIMNaamObject_naampad,
-        naam: a.AIMNaamObject_naam
-      }
+      FILTER b.status == "actief"
+      FOR bk IN bestekken
+        FILTER bk._id == b._to
+        FILTER bk.isActief == true
+        LIMIT 1
+        RETURN 1
+  ) > 0
+  FILTER !has_active_bestek
+  FOR at IN assettypes
+    FILTER at._key == a.assettype_key
+    RETURN DISTINCT {
+      uuid: a._key,
+      typeURI: at.short_uri,
+      naampad: a.AIMNaamObject_naampad,
+      naam: a.AIMNaamObject_naam
+    }
         """
         self.report = DQReport(name='report0118',
                                title='Elke installatie heeft een bestekkoppeling',
