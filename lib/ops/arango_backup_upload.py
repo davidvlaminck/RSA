@@ -40,6 +40,10 @@ def upload_arango_backup(client, backup_folder, remote_folder_path="ArangoDB", d
         else:
             parent_id = "root"
 
+        # Clear the remote folder before uploading new backup
+        logger.info("Clearing remote folder contents: %s", remote_folder_path or "root")
+        client.clear_folder_contents(parent_id, document_library_id)
+
         uploaded = 0
         for backup_path in files:
             client._upload_or_update_file(backup_path, parent_id, document_library_id)

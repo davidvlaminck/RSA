@@ -806,6 +806,39 @@ class SharepointClient:
 
         self._retry_on_library_error(_do_delete)
 
+    def clear_folder_contents(
+        self,
+        folder_id: str,
+        document_library_id: str | None = None,
+    ) -> None:
+        """
+        Delete all contents of a folder while keeping the folder itself.
+
+        Args:
+            folder_id: The folder item ID (or 'root' for document library root)
+            document_library_id: Document library ID. If not provided, uses the default.
+        """
+        if document_library_id is None:
+            document_library_id = self._get_default_document_library_id()
+
+        headers = self._get_headers()
+
+        def _do_clear():
+            if folder_id == "root":
+                url = f"https://graph.microsoft.com/v1.0/drives/{document_library_id}/root/children"
+            else:
+                url = f"https://graph.microsoft.com/v1.0/drives/{document_library_id}/items/{folder_id}/children"
+
+            resp = self._session.get(url, headers=headers)
+            if resp.status_code != HTTP_OK:
+                raise RuntimeError(MSG_LIST_CHILDREN_FAILED % (resp.status_code, resp.text))
+
+            items = resp.json().get("value", [])
+            for item in items:
+                self._delete_library_item_recursive(item["id"], document_library_id)
+
+        self._retry_on_library_error(_do_clear)
+
     # ---------- Upload (Local Mirror → SharePoint) ----------
 
     def _upload_or_update_file_once(
