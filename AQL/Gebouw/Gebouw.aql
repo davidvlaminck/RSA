@@ -1,0 +1,105 @@
+// AQL query:
+/*
+Oplijsting installatie#Gebouw met toestand 'overgedragen' en extra informatie van betrokkenerelaties en bestekken
+*/
+LET at_key = FIRST(FOR at in assettypes FILTER at.short_uri == @short_uri RETURN at._key)
+/*
+RETURN {
+  "short_uri": @short_uri,
+  "at_key": at_key
+}
+*/
+
+FOR a in assets
+  FILTER a.assettype_key == at_key
+  // FILTER a.AIMDBStatus_isActief == true
+  FILTER a.toestand == 'overgedragen'
+  FILTER STARTS_WITH(UPPER(a.AIMNaamObject_naam), "XT")
+
+  // betrokkenerelaties
+  /*
+  LET agenten = MERGE(
+    FOR v, e IN 1..1 OUTBOUND a betrokkenerelaties
+      FILTER e.rol IN ['toezichtsgroep', 'toezichter']
+      RETURN { [e.rol]: (v.purl.Agent_naam != null ? v.purl.Agent_naam : v.naam) }
+  )
+  */
+
+  LET betrokkeneRelaties = MERGE(
+    FOR v, e IN 1..1 OUTBOUND a betrokkenerelaties
+      FILTER e.rol IN ['toezichtsgroep', 'toezichter']
+      RETURN {
+        [e.rol]: {
+          "typeURI": e["@type"],
+          "assetId.identificator": e.RelatieObject_assetId.DtcIdentificator_identificator,
+          "bron.typeURI": e.RelatieObject_bron["@type"],
+          "bronAssetId.identificator": e.RelatieObject_bronAssetId.DtcIdentificator_identificator,
+          "doel.typeURI": e.RelatieObject_doel["@type"],
+          "doelAssetId.identificator": e.RelatieObject_doelAssetId.DtcIdentificator_identificator,
+          "agent_naam": DOCUMENT(CONCAT("agents/", LEFT(e.RelatieObject_doelAssetId.DtcIdentificator_identificator, 13))).purl.Agent_naam,
+          "rol": e.rol
+        }
+      }
+  )
+
+  // bestekken
+  LET bestekken = a.bs == null ? null : (
+    FOR bk in a.bs.Bestek_bestekkoppeling
+      LET bestek_doc = DOCUMENT(bk._to)
+      RETURN
+      {
+        "volgnummer": bk.volgnummer,
+        "status": bk.status,
+        "actiefVan": bk.DtcBestekkoppeling_actiefVan,
+        "actiefTot": bk.DtcBestekkoppeling_actiefTot,
+        "eDeltaDossiernummer": bestek_doc.eDeltaDossiernummer,
+        "eDeltaBesteknummer": bestek_doc.eDeltaBesteknummer,
+      }
+  )
+  // bekijk of deze bestekken voorkomen: VWT/NET/2020/006, VWT/NET/2021/1
+  LET hasBestek1 = bestekken == null ? null : FIRST(FOR bk in bestekken FILTER bk.eDeltaBesteknummer == "VWT/NET/2020/006" && bk.status == 'actief' RETURN true)
+  LET hasBestek2 = bestekken == null ? null : FIRST(FOR bk in bestekken FILTER bk.eDeltaBesteknummer == "VWT/NET/2021/1" && bk.status == 'actief' RETURN true)
+
+  RETURN {
+    // asset info
+    "typeURI": a["@type"],
+    "assetId.identificator": concat(a._key, "-aW5zdGFsbGF0aWUjR2Vib3V3"),
+    "isActief": a.AIMDBStatus_isActief,
+    "toestand": a.toestand,
+    "naam": a.AIMNaamObject_naam,
+    "naampad": a.NaampadObject_naampad,
+
+    // betrokkenerelaties: toezichter en toezichtsgroep
+    // "toezichter": agenten.toezichter,
+    // "toezichtsgroep": agenten.toezichtsgroep,
+
+    // bestekken
+    "bestekken.aantal": length(bestekken),
+    "bestek": concat_separator("; ", bestekken),
+    "VWT/NET/2020/006": hasBestek1,
+    "VWT/NET/2021/1": hasBestek2,
+
+    // toezichter (deactiveren)
+    //"tz.toezichter": betrokkeneRelaties.toezichter,
+    "tz.rol": betrokkeneRelaties.toezichter.rol,
+    "tz.agent_naam": betrokkeneRelaties.toezichter.agent_naam,
+    "tz.typeURI": betrokkeneRelaties.toezichter.typeURI,
+    "tz.assetId.identificator": betrokkeneRelaties.toezichter["assetId.identificator"],
+    "tz.bron.typeURI": betrokkeneRelaties.toezichter["bron.typeURI"],
+    "tz.bronAssetId.identificator": betrokkeneRelaties.toezichter["bronAssetId.identificator"],
+    "tz.doel.typeURI": betrokkeneRelaties.toezichter["doel.typeURI"],
+    "tz.doelAssetId.identificator": betrokkeneRelaties.toezichter["doelAssetId.identificator"],
+    "tz.isActief": false,
+
+    // toezichtsgroep (deactiveren)
+    //"tg.toezichtsgroep": betrokkeneRelaties.toezichtsgroep,
+    "tg.rol": betrokkeneRelaties.toezichtsgroep.rol,
+    "tg.agent_naam": betrokkeneRelaties.toezichtsgroep.agent_naam,
+    "tg.typeURI": betrokkeneRelaties.toezichtsgroep.typeURI,
+    "tg.assetId.identificator": betrokkeneRelaties.toezichtsgroep["assetId.identificator"],
+    "tg.bron.typeURI": betrokkeneRelaties.toezichtsgroep["bron.typeURI"],
+    "tg.bronAssetId.identificator": betrokkeneRelaties.toezichtsgroep["bronAssetId.identificator"],
+    "tg.doel.typeURI": betrokkeneRelaties.toezichtsgroep["doel.typeURI"],
+    "tg.doelAssetId.identificator": betrokkeneRelaties.toezichtsgroep["doelAssetId.identificator"],
+    "tg.isActief": false,
+  }
