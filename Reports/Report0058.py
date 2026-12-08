@@ -19,15 +19,17 @@ class Report0058(BaseReport):
               RETURN v_doc
           )
           FILTER LENGTH(voeders) > 1
+          LET betrokkenen = (FOR b IN betrokkenerelaties FILTER b._from == a_doc._id RETURN {rol: b.rol, agent: DOCUMENT(b._to)})
+          LET toezichter = FIRST(FOR b IN betrokkenen FILTER b.rol == "toezichter" RETURN b.agent)
+          LET toezichtsgroep = FIRST(FOR b IN betrokkenen FILTER b.rol == "toezichtsgroep" RETURN b.agent)
           RETURN {
             uuid: a_doc._key,
-            naampad: a_doc.AIMNaamObject_naampad,
+            naampad: a_doc.NaampadObject_naampad,
             toestand: a_doc.toestand,
-            tz_voornaam: a_doc["tz:toezichter.tz:voornaam"],
-            tz_naam: a_doc["tz:toezichter.tz:naam"],
-            tz_email: a_doc["tz:toezichter.tz:email"],
-            tzg_naam: a_doc["tz:toezichtgroep.tz:naam"],
-            tzg_referentie: a_doc["tz:toezichtgroep.tz:referentie"]
+            tz_naam: toezichter.purl.Agent_naam,
+            tz_email: (LENGTH(toezichter.purl.Agent_contactinfo) > 0 ? toezichter.purl.Agent_contactinfo[0].ContactPoint_email : null),
+            tzg_naam: toezichtsgroep.purl.Agent_naam,
+            tzg_referentie: toezichtsgroep.purl.Agent_naam,
           }
         """
         self.report = DQReport(name='report0058',
