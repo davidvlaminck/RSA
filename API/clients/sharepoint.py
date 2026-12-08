@@ -38,6 +38,8 @@ logger = logging.getLogger(__name__)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
 
+MAX_SIMPLE_UPLOAD_SIZE = 250 * 1024 * 1024
+UPLOAD_SESSION_CHUNK_SIZE = 10 * 1024 * 1024
 
 MSG_CLIENT_SECRET_REQUIRED = "client_secret is required for client credentials flow"
 
@@ -856,6 +858,15 @@ class SharepointClient:
             self._delete_drive_item_recursive(existing["id"], document_library_id)
             existing = None
 
+        file_size = local_path.stat().st_size
+        use_upload_session = file_size > MAX_SIMPLE_UPLOAD_SIZE
+
+        if use_upload_session:
+            logger.info("File %s is %s bytes, using upload session", filename, file_size)
+            existing_file_id = existing["id"] if existing and "file" in existing else None
+            upload_url = self._create_upload_session(parent_id, filename, document_library_id, existing_file_id)
+            return self._upload_large_file(local_path, upload_url)
+
         if existing and "file" in existing:
             # Update existing file
             upload_url = f"https://graph.microsoft.com/v1.0/drives/{document_library_id}/items/{existing['id']}/content"
@@ -887,6 +898,105 @@ class SharepointClient:
             if resp.status_code not in {HTTP_OK, HTTP_CREATED}:
                 raise RuntimeError(MSG_UPLOAD_FAILED % (filename, resp.status_code, resp.text))
             return resp.json()
+
+        return self._retry_on_library_error(_do_upload)
+
+    def _create_upload_session(
+        self,
+        parent_id: str,
+        filename: str,
+        document_library_id: str | None = None,
+        existing_file_id: str | None = None,
+    ) -> str:
+        """
+        Create an upload session for large files (>250MB).
+
+        Args:
+            parent_id: Remote parent folder ID (or 'root')
+            filename: Name of the file to upload
+            document_library_id: Document library ID. If not provided, uses the default.
+            existing_file_id: If provided, create upload session for updating this file ID.
+
+        Returns:
+            Upload URL for the session.
+        """
+        if document_library_id is None:
+            document_library_id = self._get_default_document_library_id()
+
+        headers = self._get_headers()
+        headers["Content-Type"] = "application/json"
+
+        if existing_file_id:
+            url = f"https://graph.microsoft.com/v1.0/drives/{document_library_id}/items/{existing_file_id}/createUploadSession"
+        elif parent_id == "root":
+            url = f"https://graph.microsoft.com/v1.0/drives/{document_library_id}/root:/{filename}:/createUploadSession"
+        else:
+            url = f"https://graph.microsoft.com/v1.0/drives/{document_library_id}/items/{parent_id}:/{filename}:/createUploadSession"
+
+        payload = {
+            "item": {
+                "@microsoft.graph.conflictBehavior": "replace",
+                "name": filename,
+            }
+        }
+
+        def _do_create():
+            resp = self._session.post(url, headers=headers, json=payload)
+            if resp.status_code not in {HTTP_OK, HTTP_CREATED}:
+                raise RuntimeError(f"Failed to create upload session for {filename}: {resp.status_code} - {resp.text}")
+            return resp.json()["uploadUrl"]
+
+        return self._retry_on_library_error(_do_create)
+
+    def _upload_large_file(
+        self,
+        local_path: Path,
+        upload_url: str,
+    ) -> dict:
+        """
+        Upload a large file using an upload session in chunks.
+
+        Args:
+            local_path: Local file path to upload
+            upload_url: Upload session URL from createUploadSession
+
+        Returns:
+            The uploaded item dict.
+        """
+        file_size = local_path.stat().st_size
+        headers = self._get_headers()
+        headers["Content-Type"] = "application/octet-stream"
+
+        def _do_upload():
+            with local_path.open("rb") as f:
+                offset = 0
+                while offset < file_size:
+                    chunk_size = min(UPLOAD_SESSION_CHUNK_SIZE, file_size - offset)
+                    chunk = f.read(chunk_size)
+                    if not chunk:
+                        break
+
+                    chunk_headers = headers.copy()
+                    chunk_headers["Content-Range"] = f"bytes {offset}-{offset + len(chunk) - 1}/{file_size}"
+                    chunk_headers["Content-Length"] = str(len(chunk))
+
+                    resp = self._session.put(upload_url, headers=chunk_headers, data=chunk)
+
+                    if resp.status_code in {200, 201}:
+                        return resp.json()
+
+                    if resp.status_code not in {202, 308}:
+                        raise RuntimeError(f"Failed to upload chunk: {resp.status_code} - {resp.text}")
+
+                    offset += len(chunk)
+
+            if offset >= file_size:
+                resp = self._session.get(upload_url, headers=headers)
+                if resp.status_code in {200, 201}:
+                    return resp.json()
+                raise RuntimeError(f"Failed to complete upload: {resp.status_code} - {resp.text}")
+
+            raise RuntimeError("Upload incomplete")
 
         return self._retry_on_library_error(_do_upload)
 
