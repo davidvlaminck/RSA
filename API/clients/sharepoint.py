@@ -10,7 +10,7 @@ Notes:
 - Requires MSAL and requests libraries
 - Designed for Azure AD registered applications with site access
 """
-
+import argparse
 import logging
 import json
 import time
@@ -146,8 +146,6 @@ class SharepointClient:
         scopes: list | None = None,
         token_file: Path | None = None,
         use_client_credentials: bool = True,
-        settings_path: Path | None = None,
-        authenticator=None,
         **kwargs,
     ):
         """
@@ -177,6 +175,8 @@ class SharepointClient:
 
         if not self.tenant_id:
             raise ValueError(MSG_TENANT_ID_REQUIRED)
+        if not self.client_id:
+            raise ValueError("client_id is required")  # noqa: TRY003
         authority = f"https://login.microsoftonline.com/{self.tenant_id}"
 
         self.app = self._init_msal_app(self.client_id, authority, self.client_secret, use_client_credentials)
@@ -191,7 +191,6 @@ class SharepointClient:
         """Close the underlying HTTP session."""
         if self._session:
             self._session.close()
-            self._session = None
 
     def __enter__(self):
         return self
@@ -518,12 +517,15 @@ class SharepointClient:
     def _is_http_retryable(self, resp) -> bool:
         try:
             status = resp.status_code
-            if status in {HTTP_REQUEST_TIMEOUT, HTTP_TOO_MANY_REQUESTS} or HTTP_SERVER_ERROR_MIN <= status < HTTP_SERVER_ERROR_MAX:
+            if (
+                status in {HTTP_REQUEST_TIMEOUT, HTTP_TOO_MANY_REQUESTS}
+                or HTTP_SERVER_ERROR_MIN <= status < HTTP_SERVER_ERROR_MAX
+            ):
                 return True
             text = resp.text.lower()
             if any(kw in text for kw in ("rate limit", "quota", "throttle", "too many requests")):
                 return True
-        except (AttributeError, UnicodeDecodeError):
+        except AttributeError, UnicodeDecodeError:
             pass
         return False
 
@@ -546,15 +548,6 @@ class SharepointClient:
             return True
 
         return False
-
-    def _is_resource_locked(self, exc: Exception) -> bool:
-        """Return True if the exception is a SharePoint resourceLocked (423) error.
-
-        A locked file cannot be overwritten right now; we skip it rather than
-        aborting the whole upload.
-        """
-        msg = str(exc).lower()
-        return "423" in str(exc) or "resourcelocked" in msg or "notallowed" in msg
 
     def _retry_on_library_error(self, func, *args, **kwargs):
         """
@@ -927,12 +920,9 @@ class SharepointClient:
         remote_item = remote_items.get(name)
         try:
             self._upload_or_update_file(local_file, parent_id, document_library_id)
-        except Exception as exc:
-            if self._is_resource_locked(exc):
-                logger.warning("Skipping locked file: %s", name)
-                return 0, 0
+        except (RequestException, OSError) as exc:
             logger.error("Failed to upload %s: %s", name, exc)
-            raise exc
+            raise
         else:
             if remote_item and "file" in remote_item:
                 logger.info("Updated: %s", name)
@@ -1002,7 +992,7 @@ class SharepointClient:
                     u, up = self._sync_local_file_to_remote(local_item, parent_id, remote_items, document_library_id)
                     uploaded += u
                     updated += up
-                except (RequestException, OSError):
+                except RequestException, OSError:
                     errors += 1
 
         errors += self._delete_remote_only_items(remote_items, local_names, document_library_id)
@@ -1130,7 +1120,7 @@ class SharepointClient:
                         bucket_end = bucket_start + 99
                         bucket_name = f"{bucket_start:04d}-{bucket_end:04d}"
                         expected.add(bucket_name)
-                    except (ValueError, IndexError):
+                    except ValueError, IndexError:
                         pass
 
         return expected
@@ -1325,6 +1315,8 @@ class SharepointClient:
         Raises:
             RuntimeError: If login fails.
         """
+        if not self.client_id or not self.tenant_id:
+            raise ValueError("client_id and tenant_id are required")  # noqa: TRY003
         return SharepointClient.login_only(
             client_id=self.client_id,
             tenant_id=self.tenant_id,
@@ -1728,7 +1720,7 @@ def _main():
     client = _create_client_for_args(args)
     try:
         return _run_command(client, args)
-    except (RequestException, OSError):
+    except RequestException, OSError:
         return 1
 
 
