@@ -32,8 +32,8 @@ class Report0200(BaseReport):
                 , age.naam as agent_naam
             from assets a
             left join assettypes at on a.assettype = at.uuid
-            inner join betrokkenerelaties br on a."uuid" = br.bronassetuuid 
-            inner join cte_agents age on br.doeluuid = age."uuid" 
+            inner join betrokkenerelaties br on a."uuid" = br.bron_asset_uuid 
+            inner join cte_agents age on br.doel_agent_uuid = age."uuid" 
             """
 
     def run_report(self, sender) -> None:
