@@ -13,7 +13,7 @@ class Report0156(BaseReport):
                                )
 
         self.report.result_query = """
-        -- Assets met meerdere identieke betrokkene-relaties met dezelfe rol
+        -- Assets met meerdere identieke betrokkenerelaties met dezelfe rol
         with cte_asset_met_assettype as (
             select
                 a.uuid
@@ -23,17 +23,17 @@ class Report0156(BaseReport):
         )
         -- main query
         select
-            b.bronassetuuid
+            b.bron_asset_uuid
             , a.assettype_naam
-            , string_agg(b.doeluuid::text, ';' order by b.doeluuid) as doeluuid_agent_agg
+            , string_agg(b.doel_agent_uuid::text, ';' order by b.doel_agent_uuid) as doeluuid_agent_agg
             , string_agg(agn.naam, ';' order by agn.naam) as agents
             , b.rol
             , count(b.rol) as aantal_rollen
         from betrokkenerelaties b
-        left join cte_asset_met_assettype a on b.bronassetuuid = a.uuid
-        left join agents agn on b.doeluuid = agn.uuid
-        where b.actief = true and b.bronassetuuid is not null
-        group by b.bronassetuuid, b.rol, a.assettype_naam
+        left join cte_asset_met_assettype a on b.bron_asset_uuid = a.uuid
+        left join agents agn on b.doel_agent_uuid = agn.uuid
+        where b.actief = true and b.bron_asset_uuid is not null
+        group by b.bron_asset_uuid, b.rol, a.assettype_naam
         having count(b.rol) >= 2
         order by aantal_rollen desc
         """

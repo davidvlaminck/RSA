@@ -15,33 +15,34 @@ class Report0157(BaseReport):
         self.report.result_query = """
         with cte_bestekkoppeling as (
             select
-                bko.assetuuid
-                , bes.edeltadossiernummer
+                bko.asset_uuid
+                , bes.e_delta_dossiernummer
             from bestekken bes
-            left join bestekkoppelingen bko on bes.uuid = bko.bestekuuid
-            where bes.edeltadossiernummer = 'HVV.089'
+            left join bestekkoppelingen bko on bes.uuid = bko.bestek_uuid
+            where bes.e_delta_dossiernummer = 'HVV.089'
+              and bes.actief = true
         ), cte_assets_no_geom as (
             -- actieve assets zonder geometrie
             select
                 a.*
                 , at.label as at_label
-                , coalesce(g.geometry, l.geometry) as geometry
             from assets a
             left join assettypes at on a.assettype = at.uuid
-            left join geometrie g on a.uuid = g.assetuuid
-            left join locatie l on a.uuid = l.assetuuid
+            left join geometrie g on a.uuid = g.asset_uuid
+            left join public.assets_geometry ag on a.uuid = ag.asset_uuid
             where
                 a.actief = true 
                 and 
-                coalesce(g.geometry, l.geometry) is null
+                g.geom is null
+                and ag.geom is null
         )
         -- hoofd query alle assets
         select
             a.uuid
             , a.at_label
-            , b.edeltadossiernummer
+            , b.e_delta_dossiernummer
         from cte_bestekkoppeling b
-        inner join cte_assets_no_geom a on b.assetuuid = a.uuid
+        inner join cte_assets_no_geom a on b.asset_uuid = a.uuid
         order by a.at_label
         """
 
