@@ -12,10 +12,9 @@ class Report0183(BaseReport):
         self.report.result_query = """
         with 
         cte_assets_TT_ODF as (
-            select a.*, st_astext(l.geometry) as geometry, gem.gemeente, gem.provincie
+            select a.*, ST_AsText(ST_Force2D(ag.geom)) as geometry
             from assets a
-            left join locatie l on a.uuid = l.assetuuid
-            left join gemeente gem on st_dwithin(l.geometry, gem.geom, 0)
+            left join public.assets_geometry ag on a.uuid = ag.asset_uuid
             where
                 a.naam ~ '.ODF$'
                 and
@@ -26,10 +25,8 @@ class Report0183(BaseReport):
         , cte_relaties_hoortbij as (
             select
                 rel.*
-            from assetrelaties rel
+            from hoortbij_relaties rel
             where
-                rel.relatietype_uuid = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'  -- HoortBij
-                and
                 rel.actief is true
         )
         , cte_assets_kabelnettoegang as (
@@ -48,17 +45,15 @@ class Report0183(BaseReport):
             , a.naampad
             , a.naam
             , a.geometry
-            , a.gemeente
-            , a.provincie
+            , (a.loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_gemeente') as gemeente
+            , (a.loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_provincie') as provincie
             , count(a.uuid) as aantal_kabelnettoegangen
             , string_agg(concat('uuid: ', a2.uuid::text, ' naam: ', a2.naam::text), '; ') as kabelnettoegang_info
         from cte_assets_TT_ODF a
-        left join geometrie g on a.uuid = g.asset_uuid
-        left join locatie l on a.uuid = l.assetuuid
         left join cte_relaties_hoortbij rel on a.uuid = rel.doel_asset_uuid
-        left join cte_assets_kabelnettoegang a2 on rel.bron_asset_uuid = a2."uuid"
+        left join cte_assets_kabelnettoegang a2 on rel.bron_asset_uuid = a2.uuid
         where rel.uuid is not null
-        group by a.uuid, a.toestand, a.naampad, a.naam, a.geometry, a.gemeente, a.provincie
+        group by a.uuid, a.toestand, a.naampad, a.naam, a.geometry, gemeente, provincie
         having count(a.uuid) > 1
         order by aantal_kabelnettoegangen desc, a.naampad asc
 	    """

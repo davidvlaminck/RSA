@@ -24,10 +24,8 @@ class Report0182(BaseReport):
         , cte_relaties_hoortbij as (
             select
                 rel.*
-            from assetrelaties rel
+            from hoortbij_relaties rel
             where
-                rel.relatietype = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'  -- HoortBij
-                and
                 rel.actief is true
         )
         -- main query
@@ -37,14 +35,13 @@ class Report0182(BaseReport):
             , a.toestand
             , a.naampad
             , a.naam
-            , ST_Astext(coalesce(g.geometry, l.geometry)) as geometry
-            , gem.gemeente
-            , gem.provincie 
+            , ST_AsText(ST_Force2D(coalesce(g.geom, ag.geom))) as geometry
+            , (a.loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_gemeente') as gemeente
+            , (a.loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_provincie') as provincie
         from cte_assets_TT_ODF a
-        left join geometrie g on a.uuid = g.assetuuid
-        left join locatie l on a.uuid = l.assetuuid
-        left join cte_relaties_hoortbij rel on a.uuid = rel.doeluuid
-        left join gemeente gem on st_dwithin(l.geometry, gem.geom, 0)
+        left join geometrie g on a.uuid = g.asset_uuid
+        left join public.assets_geometry ag on a.uuid = ag.asset_uuid
+        left join cte_relaties_hoortbij rel on a.uuid = rel.doel_asset_uuid
         where rel.uuid is null
         
 	    """
