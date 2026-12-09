@@ -14,11 +14,10 @@ class Report0110(BaseReport):
                         SELECT
                             a.uuid
                             , at.label as assettype
-                            , coalesce(g.wkt_string, l.geometrie) as wkt_string
-                            , coalesce(g.geometry, l.geometry) as geometry
+                            , coalesce(g.wkt, (a.loc->'Locatie_geometrie')) as wkt_string
+                            , g.geom as geometry
                         FROM assets a
-                        left join geometrie g on a.uuid = g.assetuuid
-                        left join locatie l on a.uuid = l.assetuuid
+                        left join geometrie g on a.uuid = g.asset_uuid
                         left join assettypes at on a.assettype = at.uuid
                         where
                             a.actief is true
