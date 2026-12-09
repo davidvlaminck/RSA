@@ -17,7 +17,7 @@ class Report0185(BaseReport):
                 coalesce(g.geometry, l.geometry) as geometry
             FROM 
                 assets a
-            left join geometrie g on a.uuid = g.assetuuid
+            left join geometrie g on a.uuid = g.asset_uuid
             left join locatie l on a.uuid = l.assetuuid
             WHERE
                 a.assettype = 'b6f86b8d-543d-4525-8458-36b498333416'  -- Netwerkelement
@@ -31,7 +31,7 @@ class Report0185(BaseReport):
                 coalesce(g.geometry, l.geometry) as geometry
             from
                 assets a
-            left join geometrie g on a.uuid = g.assetuuid
+            left join geometrie g on a.uuid = g.asset_uuid
             left join locatie l on a.uuid = l.assetuuid
             where
                 a.assettype = '5454b9b1-1bf4-4096-a124-1e3aeee725a2'
@@ -43,7 +43,7 @@ class Report0185(BaseReport):
                 rel.*
             from assetrelaties rel
             where
-                rel.relatietype = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'  -- HoortBij-relatie
+                rel.relatietype_uuid = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'  -- HoortBij-relatie
                 and
                 rel.actief = true
         )
@@ -58,8 +58,8 @@ class Report0185(BaseReport):
             , st_astext(a2.geometry) as ip_geometry
             , round(st_distance(a1.geometry, a2.geometry)::numeric, 2) as afstand
         from cte_asset_netwerkelement a1
-        left join cte_relatie_hoortbij rel on a1.uuid = rel.bronuuid
-        left join cte_asset_IP a2 on rel.doeluuid = a2.uuid
+        left join cte_relatie_hoortbij rel on a1.uuid = rel.bron_asset_uuid
+        left join cte_asset_IP a2 on rel.doel_asset_uuid = a2.uuid
         where
             a1.geometry is null
             or

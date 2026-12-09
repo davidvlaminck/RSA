@@ -20,12 +20,12 @@ class Report0192(BaseReport):
                 , a2.naam as doel_naam
                 , at2.uri as doel_assettype
             from assetrelaties rel
-            left join assets a1 on rel.bronuuid = a1.uuid
-            left join assets a2 on rel.doeluuid = a2.uuid
+            left join assets a1 on rel.bron_asset_uuid = a1.uuid
+            left join assets a2 on rel.doel_asset_uuid = a2.uuid
             left join assettypes at1 on a1.assettype = at1.uuid
             left join assettypes at2 on a2.assettype = at2.uuid
             where
-                rel.relatietype = 'e801b062-74e1-4b39-9401-163dd91d5494' -- relatie: Bezoekt
+                rel.relatietype_uuid = 'e801b062-74e1-4b39-9401-163dd91d5494' -- relatie: Bezoekt
                 and rel.actief is true
         )
         -- main query

@@ -21,7 +21,7 @@ class Report0199(BaseReport):
                     , st_geometrytype(g.geometry) as "geometry_type"
                     , ST_area(g.geometry) as "oppervlakte"	
                 from assets a
-                left join geometrie g on a."uuid" = g.assetuuid 
+                left join geometrie g on a."uuid" = g.asset_uuid 
                 where a.assettype = '40b2e487-f4b8-48a2-be9d-e68263bab75a'  -- Seinbrug
                  and a.actief is true
                 order by st_area(g.geometry) desc
