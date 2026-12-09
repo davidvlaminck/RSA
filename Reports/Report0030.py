@@ -19,14 +19,14 @@ class Report0030(BaseReport):
             , a.toestand 
             , a.naam 
             , at."label" 
-            , g.wkt_string 
+            , g.wkt AS wkt_string 
         from assets a
         left join assettypes at on a.assettype = at."uuid"
-        left join geometrie g on a."uuid" = g.assetuuid
+        left join geometrie g on a."uuid" = g.asset_uuid
         where
             a.actief is true
             and a.assettype = 'b6f86b8d-543d-4525-8458-36b498333416' -- Netwerkelement (OTL)
-            and g.geometry is null
+            and g.geom is null
         """
 
     def run_report(self, sender) -> None:

@@ -19,20 +19,20 @@ class Report0196(BaseReport):
                 , a.actief
                 , a.naam
                 , a.naampad
-                , a.commentaar 
-                , g.geometry
+                , a.notitie AS commentaar 
+                , g.geom AS geometry
                 , br.rol
                 , age.naam as naam_toezichter
             from assets a
-            left join geometrie g on a.uuid = g.assetuuid
-            left join betrokkenerelaties br on a."uuid" = br.bronassetuuid and br.actief is true and br.rol = 'toezichter'
-            left join agents age on br.doeluuid = age."uuid" 
+            left join geometrie g on a.uuid = g.asset_uuid
+            left join betrokkenerelaties br on a."uuid" = br.bron_asset_uuid and br.actief is true and br.rol = 'toezichter'
+            left join agents age on br.doel_agent_uuid = age."uuid" 
             where
                 a.assettype = '8d9f83fa-0e19-47ec-902f-ac2c538dd6d9' -- Lichtmast
                 and
                 a.actief = true
                 and
-                g.geometry is null
+                g.geom is null
                 and
                 -- whitelist mobiele trajectcontrole
                 a.uuid not in (
