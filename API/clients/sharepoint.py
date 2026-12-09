@@ -10,6 +10,7 @@ Notes:
 - Requires MSAL and requests libraries
 - Designed for Azure AD registered applications with site access
 """
+
 import argparse
 import logging
 import json
@@ -41,6 +42,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 MAX_SIMPLE_UPLOAD_SIZE = 250 * 1024 * 1024
 UPLOAD_SESSION_CHUNK_SIZE = 10 * 1024 * 1024
 
+
 MSG_CLIENT_SECRET_REQUIRED = "client_secret is required for client credentials flow"
 
 MSG_SITE_URL_REQUIRED = "site_url is required for SharepointClient operations"
@@ -57,6 +59,8 @@ MSG_FOLDER_PATH_EMPTY = "folder_path must not be empty"
 
 MSG_DEFAULT_LIB_FAILED = "Failed to get default document library: %s - %s"
 
+MSG_RESOLVE_FOLDER_FAILED = "Failed to resolve remote folder path"
+
 MSG_LIST_CHILDREN_FAILED = "Failed to list children: %s - %s"
 
 MSG_DOWNLOAD_FAILED = "Failed to download file %s: %s - %s"
@@ -72,6 +76,14 @@ MSG_ILLEGAL_FILENAME_CHARS = "Illegal character(s) in filename: %r"
 MSG_UPLOAD_FAILED = "Failed to upload %s: %s - %s"
 
 MSG_LOCAL_FOLDER_NOT_FOUND = "Local folder not found: %s"
+
+MSG_CREATE_UPLOAD_SESSION_FAILED = "Failed to create upload session for %s: %s - %s"
+
+MSG_UPLOAD_CHUNK_FAILED = "Failed to upload chunk: %s - %s"
+
+MSG_COMPLETE_UPLOAD_FAILED = "Failed to complete upload: %s - %s"
+
+MSG_UPLOAD_INCOMPLETE = "Upload incomplete"
 
 MSG_NO_VALID_TOKEN = "Geen geldige token beschikbaar. Eerst inloggen met first_login()."
 
@@ -197,7 +209,7 @@ class SharepointClient:
     def __enter__(self):
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(self, _exc_type, _exc_val, _exc_tb):
         self.close()
         return False
 
@@ -290,7 +302,7 @@ class SharepointClient:
             else:
                 pass
 
-    def get_document_library_by_name(self, library_name: str) -> dict:
+    def get_document_library_by_name(self, library_name: str) -> dict | None:
         """
         Get a document library by name from the SharePoint site.
 
@@ -370,7 +382,7 @@ class SharepointClient:
         self,
         folder_path: str,
         document_library_id: str | None = None,
-    ) -> dict:
+    ) -> dict | None:
         """
         Resolve a nested folder path, creating missing parent folders.
 
@@ -527,7 +539,7 @@ class SharepointClient:
             text = resp.text.lower()
             if any(kw in text for kw in ("rate limit", "quota", "throttle", "too many requests")):
                 return True
-        except AttributeError, UnicodeDecodeError:
+        except (AttributeError, UnicodeDecodeError):  # fmt: skip
             pass
         return False
 
@@ -754,6 +766,8 @@ class SharepointClient:
             # Resolve/create the remote folder path
             if remote_folder_path and remote_folder_path.strip("/"):
                 remote_folder = self._get_or_create_folder_path(remote_folder_path, document_library_id)
+                if remote_folder is None:
+                    raise RuntimeError(MSG_RESOLVE_FOLDER_FAILED)
                 parent_id = remote_folder["id"]
             else:
                 # Empty path = entire document library root
@@ -881,7 +895,7 @@ class SharepointClient:
         # If there's a folder with the same name, delete it first
         if existing and "folder" in existing:
             logger.info("Removing conflicting folder: %s", filename)
-            self._delete_drive_item_recursive(existing["id"], document_library_id)
+            self._delete_library_item_recursive(existing["id"], document_library_id)
             existing = None
 
         file_size = local_path.stat().st_size
@@ -969,7 +983,7 @@ class SharepointClient:
         def _do_create():
             resp = self._session.post(url, headers=headers, json=payload)
             if resp.status_code not in {HTTP_OK, HTTP_CREATED}:
-                raise RuntimeError(f"Failed to create upload session for {filename}: {resp.status_code} - {resp.text}")
+                raise RuntimeError(MSG_CREATE_UPLOAD_SESSION_FAILED % (filename, resp.status_code, resp.text))
             return resp.json()["uploadUrl"]
 
         return self._retry_on_library_error(_do_create)
@@ -1012,7 +1026,7 @@ class SharepointClient:
                         return resp.json()
 
                     if resp.status_code not in {202, 308}:
-                        raise RuntimeError(f"Failed to upload chunk: {resp.status_code} - {resp.text}")
+                        raise RuntimeError(MSG_UPLOAD_CHUNK_FAILED % (resp.status_code, resp.text))
 
                     offset += len(chunk)
 
@@ -1020,9 +1034,9 @@ class SharepointClient:
                 resp = self._session.get(upload_url, headers=headers)
                 if resp.status_code in {200, 201}:
                     return resp.json()
-                raise RuntimeError(f"Failed to complete upload: {resp.status_code} - {resp.text}")
+                raise RuntimeError(MSG_COMPLETE_UPLOAD_FAILED % (resp.status_code, resp.text))
 
-            raise RuntimeError("Upload incomplete")
+            raise RuntimeError(MSG_UPLOAD_INCOMPLETE)
 
         return self._retry_on_library_error(_do_upload)
 
@@ -1135,10 +1149,10 @@ class SharepointClient:
                     u, up = self._sync_local_file_to_remote(local_item, parent_id, remote_items, document_library_id)
                     uploaded += u
                     updated += up
-                except RequestException, OSError:
+                except (RequestException, OSError):  # fmt: skip
                     errors += 1
 
-        errors += self._delete_remote_only_items(remote_items, local_names, document_library_id)
+            errors += self._delete_remote_only_items(remote_items, local_names, document_library_id)
         return uploaded, updated, errors
 
     def sync_local_to_library(
@@ -1167,6 +1181,8 @@ class SharepointClient:
             # Resolve/create the remote folder path
             if remote_folder_path and remote_folder_path.strip("/"):
                 remote_folder = self._get_or_create_folder_path(remote_folder_path, document_library_id)
+                if remote_folder is None:
+                    raise RuntimeError(MSG_RESOLVE_FOLDER_FAILED)
                 parent_id = remote_folder["id"]
             else:
                 parent_id = "root"
@@ -1263,7 +1279,7 @@ class SharepointClient:
                         bucket_end = bucket_start + 99
                         bucket_name = f"{bucket_start:04d}-{bucket_end:04d}"
                         expected.add(bucket_name)
-                    except ValueError, IndexError:
+                    except (ValueError, IndexError):  # fmt: skip
                         pass
 
         return expected
@@ -1442,7 +1458,7 @@ class SharepointClient:
 
         return result["access_token"]
 
-    def first_login(self, token_file: Path | None = None) -> str:
+    def first_login(self, token_file: Path | None = None) -> "SharepointClient":
         """
         Perform interactive login via browser and persist token for future sessions.
 
@@ -1596,6 +1612,8 @@ class MsGraphUploader:
         # Resolve folder path
         if target.folder_path and target.folder_path.strip("/"):
             remote_folder = self.client._get_or_create_folder_path(target.folder_path, target.document_library_id)
+            if remote_folder is None:
+                raise RuntimeError(MSG_RESOLVE_FOLDER_FAILED)
             parent_id = remote_folder["id"]
         else:
             parent_id = "root"
@@ -1863,7 +1881,7 @@ def _main():
     client = _create_client_for_args(args)
     try:
         return _run_command(client, args)
-    except RequestException, OSError:
+    except (RequestException, OSError):  # fmt: skip
         return 1
 
 
