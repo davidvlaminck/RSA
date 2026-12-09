@@ -18,15 +18,15 @@ class Report0169(BaseReport):
                 a.uuid
                 , a.toestand
                 , a.naam
-                , g.geometry
+                , g.geom
                 , case 
-                    when st_geometrytype(geometry) = 'ST_LineString'
-                    then degrees(ST_Azimuth(ST_PointN(geometry, 1), ST_PointN(geometry, -1)))
-                    when st_geometrytype(geometry) = 'ST_Polygon'
-                    then degrees(ST_Azimuth(ST_PointN(ST_ExteriorRing(geometry), 1), ST_PointN(ST_ExteriorRing(geometry), 2)))
+                    when st_geometrytype(geom) = 'ST_LineString'
+                    then degrees(ST_Azimuth(ST_PointN(geom, 1), ST_PointN(geom, -1)))
+                    when st_geometrytype(geom) = 'ST_Polygon'
+                    then degrees(ST_Azimuth(ST_PointN(ST_ExteriorRing(geom), 1), ST_PointN(ST_ExteriorRing(geom), 2)))
                 end AS orientatie
             from assets a
-            left join geometrie g on a.uuid = g.assetuuid
+            left join geometrie g on a.uuid = g.asset_uuid
             where
                 a.actief = true
                 and 
@@ -36,11 +36,11 @@ class Report0169(BaseReport):
         -- Filter op de oriëntatie van de eerste twee punten (veelvoud van 90).
         select
             *
-            , st_geometrytype(geometry) as geometrie_type
-            , st_npoints(geometry) as n_punten
+            , st_geometrytype(geom) as geometrie_type
+            , st_npoints(geom) as n_punten
         from cte_asset_seinbrug
         where
-            orientatie::numeric % 90 = 0  -- Geen rest na deling door 90°
+            orientatie::numeric % 90 = 0
         """
 
     def run_report(self, sender) -> None:

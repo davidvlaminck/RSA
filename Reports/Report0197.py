@@ -30,11 +30,11 @@ class Report0197(BaseReport):
                 , a.actief
                 , a.naampad 
                 , a.naam 
-                , a.commentaar 
+                , a.notitie AS commentaar 
                 , i.gebruikersnaam 
                 , i.naam || ' ' || i.voornaam as "gebruikersnaam voluit"
             from assets a 
-            inner join cte_identiteit_inactief i on a.toezichter = i."uuid"
+            inner join cte_identiteit_inactief i on a.tz->'Toezicht_toezichter'->>'DtcToezichter_id' = i."uuid"::text
             left join assettypes at on a.assettype = at."uuid" 
             where a.actief is true
             """

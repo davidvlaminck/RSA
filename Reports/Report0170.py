@@ -21,7 +21,11 @@ class Report0170(BaseReport):
         with
         cte_asset_parent as (
             select
-                a.*
+                a.uuid
+                , a.actief
+                , a.toestand
+                , a.naampad
+                , a.naam
             from assets a
             where
                 a.actief is false
@@ -31,7 +35,11 @@ class Report0170(BaseReport):
         cte_asset_child as (
             select
                 (regexp_matches(a.naampad, '^(.*)/[^/]*$'))[1] as naampad_parent
-                , a.*
+                , a.uuid
+                , a.actief
+                , a.toestand
+                , a.naampad
+                , a.naam
             from assets a
             where
                 a.actief is true

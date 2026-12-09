@@ -6,8 +6,7 @@ class Report0198(BaseReport):
     def init_report(self) -> None:
         self.report = DQReport(name='report0198',
                                title='Asset (OTL) heeft een inactieve toezichter',
-                               spreadsheet_id='1c-dKxkczJRFVNEvNoXIem-HZ3e68Cx7yawfTg0rjNXg',
-                               datasource='PostGIS',
+                               spreadsheet_id='1c-dKxkczJRFVNEvNoXIem-HZ3e68Cx7yawfTg0rjNXg', datasource='PostGIS',
                                persistent_column='J',
                                link_type='eminfra',
                                excel_filename='[RSA] Asset (OTL) heeft een inactieve toezichter.xlsx',)
@@ -18,12 +17,12 @@ class Report0198(BaseReport):
                 -- alle inactieve agents
                 SELECT
                     br.uuid
-                    , br.bronassetuuid
-                    , br.doeluuid
+                    , br.bron_asset_uuid
+                    , br.doel_agent_uuid
                     , br.rol
                     , age.naam
                 from agents age
-                INNER JOIN betrokkenerelaties br ON age.uuid = br.doeluuid
+                INNER JOIN betrokkenerelaties br ON age.uuid = br.doel_agent_uuid
                 where age.actief is false
             )
             -- main query
@@ -34,11 +33,11 @@ class Report0198(BaseReport):
                 , a.actief
                 , a.naampad 
                 , a.naam 
-                , a.commentaar 
+                , a.notitie 
                 , age.naam as "naam_agent"
                 , age.rol
             from assets a
-            inner join cte_agent_inactief age on a.uuid = age.bronassetuuid
+            inner join cte_agent_inactief age on a.uuid = age.bron_asset_uuid
             left join assettypes at on a.assettype = at."uuid" 
             where a.actief is true
             """
