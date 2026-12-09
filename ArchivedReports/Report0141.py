@@ -17,11 +17,11 @@ class Report0141(BaseReport):
             -- HoortBij-relaties
             with cte_relatie_hoortbij as (
                 select
-                    r.bronuuid
-                    , r.doeluuid
+                    r.bron_asset_uuid
+                    , r.doel_asset_uuid
                 from assetrelaties r 
                 where
-                    r.relatietype = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'
+                    r.relatietype_uuid = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'
                     and
                     r.actief = True
             ),
@@ -39,8 +39,8 @@ class Report0141(BaseReport):
                     , ag.ovo_code as otl_betrokkene_ovo_code
                 from assets a
                 inner join assettypes at on a.assettype = at.uuid
-                left join betrokkenerelaties b on a.uuid = b.bronassetuuid and b.actief is true and b.rol = 'toezichter'
-                left join agents ag on b.doeluuid = ag.uuid
+                left join betrokkenerelaties b on a.uuid = b.bron_asset_uuid and b.actief is true and b.rol = 'toezichter'
+                left join agents ag on b.doel_agent_uuid = ag.uuid
                 where
                     at.uri ~ '^https://wegenenverkeer.data.vlaanderen.be.*'
                     and
