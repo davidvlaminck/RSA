@@ -17,11 +17,11 @@ class Report0211(BaseReport):
                 select
                     rel.*
                     , case
-                        when rel.relatietype = '3ff9bf1c-d852-442e-a044-6200fe064b20' then 'Bevestiging'
-                        when rel.relatietype = '93c88f93-6e8c-4af3-a723-7e7a6d6956ac' then 'Sturing'
+                        when rel.relatietype_uuid = '3ff9bf1c-d852-442e-a044-6200fe064b20' then 'Bevestiging'
+                        when rel.relatietype_uuid = '93c88f93-6e8c-4af3-a723-7e7a6d6956ac' then 'Sturing'
                     end as "relatie"
                 from assetrelaties rel
-                where rel.relatietype in (
+                where rel.relatietype_uuid in (
                     '3ff9bf1c-d852-442e-a044-6200fe064b20'  -- Bevestiging
                     , '93c88f93-6e8c-4af3-a723-7e7a6d6956ac'  -- Sturing
                 )
@@ -29,18 +29,18 @@ class Report0211(BaseReport):
             -- main query
             select
                 -- bron asset
-                rel1.bronuuid
+                rel1.bron_asset_uuid
                 , a1.naam
                 -- doel asset
-                , rel1.doeluuid
+                , rel1.doel_asset_uuid
                 , a2.naam
                 , rel1.relatie 
             from rel rel1
-            inner join rel rel2 on rel1.bronuuid = rel2.doeluuid and rel1.doeluuid = rel2.bronuuid and rel1.relatietype = rel2.relatietype 
+            inner join rel rel2 on rel1.bron_asset_uuid = rel2.doel_asset_uuid and rel1.doel_asset_uuid = rel2.bron_asset_uuid and rel1.relatietype_uuid = rel2.relatietype_uuid 
             -- koppel info van de assets aan de relatie
-            inner join assets a1 on rel1.bronuuid = a1."uuid" and a1.actief is true 
-            inner join assets a2 on rel1.doeluuid = a2."uuid" and a2.actief is true
-            order by rel1.relatie, rel1."bronuuid";
+            inner join assets a1 on rel1.bron_asset_uuid = a1."uuid" and a1.actief is true 
+            inner join assets a2 on rel1.doel_asset_uuid = a2."uuid" and a2.actief is true
+            order by rel1.relatie, rel1."bron_asset_uuid";
             """
 
     def run_report(self, sender) -> None:

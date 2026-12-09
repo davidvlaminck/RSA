@@ -27,7 +27,7 @@ class Report0109(BaseReport):
                     ST_NPoints(st_removerepeatedpoints(geometry)) <> ST_NPoints(geometry)
             )
             select 
-                g.assetuuid
+                g.asset_uuid
                 , at.uri as typeURI
                 , at.label as assettype
                 , g.wkt_string_prefix
@@ -36,7 +36,7 @@ class Report0109(BaseReport):
                 , left(wkt_string, 100) as wkt_string_afgerond
             FROM
                 cte_geometrie_dubbele_punten g
-            left join assets a on g.assetuuid = a.uuid
+            left join assets a on g.asset_uuid = a.uuid
             left join assettypes at on a.assettype = at.uuid
             where
                 a.actief = true -- Enkel de actieve assets

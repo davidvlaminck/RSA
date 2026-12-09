@@ -28,7 +28,7 @@ class Report0183(BaseReport):
                 rel.*
             from assetrelaties rel
             where
-                rel.relatietype = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'  -- HoortBij
+                rel.relatietype_uuid = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'  -- HoortBij
                 and
                 rel.actief is true
         )
@@ -53,10 +53,10 @@ class Report0183(BaseReport):
             , count(a.uuid) as aantal_kabelnettoegangen
             , string_agg(concat('uuid: ', a2.uuid::text, ' naam: ', a2.naam::text), '; ') as kabelnettoegang_info
         from cte_assets_TT_ODF a
-        left join geometrie g on a.uuid = g.assetuuid
+        left join geometrie g on a.uuid = g.asset_uuid
         left join locatie l on a.uuid = l.assetuuid
-        left join cte_relaties_hoortbij rel on a.uuid = rel.doeluuid
-        left join cte_assets_kabelnettoegang a2 on rel.bronuuid = a2."uuid"
+        left join cte_relaties_hoortbij rel on a.uuid = rel.doel_asset_uuid
+        left join cte_assets_kabelnettoegang a2 on rel.bron_asset_uuid = a2."uuid"
         where rel.uuid is not null
         group by a.uuid, a.toestand, a.naampad, a.naam, a.geometry, a.gemeente, a.provincie
         having count(a.uuid) > 1
