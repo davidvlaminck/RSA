@@ -19,7 +19,7 @@ class Report0212(BaseReport):
                     a.naam, 
                     a.actief,
                     a.assettype,
-                    a.commentaar 
+                    a.notitie as commentaar 
                 from assets a
                 where lower(a.naampad) like '%da-202%' and a.actief is true
                 order by naampad asc
