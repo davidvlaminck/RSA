@@ -40,10 +40,10 @@ class Report0142(BaseReport):
                     min(a.uuid::text) as uuid
                     -- g.wkt_string
                     , count(g.wkt_string) as aantal
-                    , string_agg(g.assetuuid::text, '; ') as uuid_agg
+                    , string_agg(g.asset_uuid::text, '; ') as uuid_agg
                     , string_agg(a.naam, '; ') as naam_agg
                 from assets a
-                left join geometrie g on a.uuid = g.assetuuid
+                left join geometrie g on a.uuid = g.asset_uuid
                 where
                     a.actief = true
                     and
@@ -61,7 +61,7 @@ class Report0142(BaseReport):
                     , string_agg(a.uuid::text, '; ') as uuid_agg
                     , string_agg(a.naam::text, '; ') as naam_agg
                 from assets a
-                left join geometrie g on a.uuid = g.assetuuid
+                left join geometrie g on a.uuid = g.asset_uuid
                 where
                     a.actief = true
                     and

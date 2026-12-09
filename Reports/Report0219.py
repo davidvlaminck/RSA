@@ -23,15 +23,14 @@ with cte_assets_eannummer as (
 		a.actief,
 		a.toestand,
 		a.naam,
-		aw.waarde as eanNummer	
+		a.attributes->>'DNB_eanNummer' as eanNummer	
 	from assets a
-	left join attribuutwaarden aw ON a.uuid = aw.assetuuid AND aw.attribuutuuid = 'a108fc8a-c522-4469-8410-62f5a0241698' -- eanNummer
 	where
 		a.assettype in ('b4ee4ea9-edd1-4093-bce1-d58918aee281', '8e9307e2-4dd6-4a46-a298-dd0bc8b34236') -- DNBLaagspanning & DNBHoogspanning 
 		and
 		a.actief = true
 		and
-		aw.waarde is not null),
+		a.attributes->>'DNB_eanNummer' is not null),
 cte_assets_eannummer_aantallen as (
 	select
 		a.*,
