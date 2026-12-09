@@ -32,7 +32,7 @@ class Report0187(BaseReport):
             , t.naam
         from assets a
         left join assettypes at on a.assettype = at."uuid"
-        inner join cte_toezichtsgroep t on a.toezichtgroep = t.uuid
+        inner join cte_toezichtsgroep t on a.tz->'Toezicht_toezichtgroep'->>'DtcToezichtGroep_referentie' = t.naam
         where a.actief is true
         order by assettype asc;
 	    """
