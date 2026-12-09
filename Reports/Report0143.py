@@ -19,7 +19,7 @@ class Report0143(BaseReport):
         select
             a."uuid" 
             , a.naam
-            , a.commentaar
+            , a.notitie AS commentaar
         from assets a
         where
             a.assettype = 'cd77f043-dc69-46ae-98a1-da8443ca26bf'

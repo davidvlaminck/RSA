@@ -14,20 +14,15 @@ class Report0190(BaseReport):
                 select 
                     a."uuid" 
                     , at.naam 
-                    , concat(i.voornaam, ' ', i.naam) as toezichter
-                    , t.naam as "toezichtsgroep"
-                    , s.naam as "schadebeheerder"
+                    , concat(a.tz->'Toezicht_toezichter'->>'DtcToezichter_voornaam', ' ', a.tz->'Toezicht_toezichter'->>'DtcToezichter_naam') as toezichter
+                    , a.tz->'Toezicht_toezichtgroep'->>'DtcToezichtGroep_naam' as "toezichtsgroep"
+                    , a.tz->'Schadebeheerder_schadebeheerder'->>'DtcBeheerder_naam' as "schadebeheerder"
                 from assets a
                 inner join assettypes at on a.assettype = at."uuid" and at.uri ~* 'lgc'
-                -- Schadebeheerder
-                left join beheerders s on a.schadebeheerder = s."uuid"
-                -- Toezichtsgroep (Legacy)
-                left join toezichtgroepen t on a.toezichtgroep = t."uuid"
-                left join identiteiten i on a.toezichter = i."uuid"
                 where
                     a.actief is true
                     -- whitelist van schadebeheerders
-                    and s.naam not in (
+                    and a.tz->'Schadebeheerder_schadebeheerder'->>'DtcBeheerder_naam' not in (
                         'AGENTSCHAP WEGEN EN VERKEER'
                         , 'Federale Politie - DRI - BIOPS'
                     )

@@ -19,19 +19,18 @@ class Report0114(BaseReport):
                 at.uri,
                 a.actief, 
                 a.toestand,
-                a.commentaar,
-                i.voornaam,
-                i.naam, 
-                i.gebruikersnaam 
+                a.notitie,
+                a.tz->'Toezicht_toezichter'->>'DtcToezichter_voornaam' AS voornaam,
+                a.tz->'Toezicht_toezichter'->>'DtcToezichter_naam' AS naam, 
+                a.tz->'Toezicht_toezichter'->>'DtcToezichter_gebruikersnaam' AS gebruikersnaam 
             from assets a
             left join assettypes at on a.assettype = at."uuid"
-            left join identiteiten i on a.toezichter = i."uuid"
             where
                 a.actief is true
                 and
                 a.assettype not in ('92240246-a6b7-49ee-9726-a6d145e79c86')
                 and
-                a.commentaar ~ '54[0-9]{16}'
+                a.notitie ~ '54[0-9]{16}'
             order by at.uri, a.uuid
         """
 
