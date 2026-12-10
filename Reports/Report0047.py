@@ -253,10 +253,10 @@ class Report0047(BaseReport):
             ) as v(naam, wkt)
         )
         , cte_a_bl_ob as (
-            SELECT a.uuid, a_t.uri, ST_GeomFromText(wkt_string, 31370) AS geom
+            SELECT a.uuid, a_t.uri, ST_GeomFromText(g.wkt, 31370) AS geom
             FROM assets a
                 INNER JOIN assettypes a_t ON a.assettype = a_t.uuid
-                INNER JOIN geometrie g ON g.assetuuid = a.uuid
+                INNER JOIN geometrie g ON g.asset_uuid = a.uuid
             WHERE a_t.uri in ('https://wegenenverkeer.data.vlaanderen.be/ns/onderdeel#BitumineuzeLaag', 'https://wegenenverkeer.data.vlaanderen.be/ns/onderdeel#Onderbouw')
               AND a.actief = TRUE
         )
@@ -280,8 +280,8 @@ class Report0047(BaseReport):
         from cte_a_bl a_bl
           inner join cte_a_ob a_ob on a_bl.prv_naam = a_ob.prv_naam and st_intersects(a_bl.geom, a_ob.geom)
           -- Voeg de assetrelatie toe, enkel als het relatieType "LigtOp" is, de bron "BitumineuzeLaag" en het doel "Onderbouw".
-          LEFT JOIN assetrelaties ON (bronuuid = a_bl.uuid AND doeluuid = a_ob.uuid AND assetrelaties.relatietype = '321c18b8-92ca-4188-a28a-f00cdfaa0e31' AND assetrelaties.actief = TRUE) -- LigtOp
-        WHERE assetrelaties.doeluuid IS NULL;
+          LEFT JOIN assetrelaties ON (bron_asset_uuid = a_bl.uuid AND doel_asset_uuid = a_ob.uuid AND assetrelaties.relatietype_uuid = '321c18b8-92ca-4188-a28a-f00cdfaa0e31' AND assetrelaties.actief = TRUE) -- LigtOp
+        WHERE assetrelaties.doel_asset_uuid IS NULL;
         """
 
     def run_report(self, sender) -> None:
