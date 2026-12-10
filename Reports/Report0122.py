@@ -14,14 +14,18 @@ class Report0122(BaseReport):
 
         self.report.result_query = """
             with cte_attribuutwaarden_netwerkpoort_type as (
-                select *
-                from attribuutwaarden
-                where attribuutuuid in ('97977fa6-732b-4222-94fa-b9723945bd79') -- Netwerkpoort.type
+                select a.uuid, a.attributes ->> 'type' as waarde
+                from assets a
+                where a.assettype = '6b3dba37-7b73-4346-a264-f4fe5b796c02'
+                  and a.actief = true
+                  and a.attributes ? 'type'
             )
             , cte_attribuutwaarden_netwerkpoort_merk as (
-                select *
-                from attribuutwaarden
-                where attribuutuuid in ('6db57eb2-e3ea-461f-812b-2d8fae7c2b0f') --Netwerkpoort.merk
+                select a.uuid, a.attributes ->> 'merk' as waarde
+                from assets a
+                where a.assettype = '6b3dba37-7b73-4346-a264-f4fe5b796c02'
+                  and a.actief = true
+                  and a.attributes ? 'merk'
             )
             select
                 a."uuid"
@@ -32,10 +36,10 @@ class Report0122(BaseReport):
                 , b.edeltabesteknummer  as bestek_besteknummer
                 , b.aannemernaam as bestek_aannemernaam
             from assets a
-            left join cte_attribuutwaarden_netwerkpoort_type attr_type on a."uuid" = attr_type.assetuuid
-            left join cte_attribuutwaarden_netwerkpoort_merk attr_merk on a."uuid" = attr_merk.assetuuid
-            left join bestekkoppelingen bk on a.uuid = bk.assetuuid 
-            left join bestekken b on bk.bestekuuid = b."uuid"
+            left join cte_attribuutwaarden_netwerkpoort_type attr_type on a."uuid" = attr_type.uuid
+            left join cte_attribuutwaarden_netwerkpoort_merk attr_merk on a."uuid" = attr_merk.uuid
+            left join bestekkoppelingen bk on a.uuid = bk.asset_uuid
+            left join bestekken b on bk.bestek_uuid = b."uuid"
             where
                 a.actief = true
                 and
