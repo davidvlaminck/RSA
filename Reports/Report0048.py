@@ -251,10 +251,10 @@ class Report0048(BaseReport):
                 ) as v(naam, wkt)
             )
             , cte_a_bl_ob as (
-                SELECT a.uuid, a_t.uri, ST_GeomFromText(wkt_string, 31370) AS geom
+                SELECT a.uuid, a_t.uri, ST_GeomFromText(g.wkt, 31370) AS geom
                 FROM assets a
                     INNER JOIN assettypes a_t ON a.assettype = a_t.uuid
-                    INNER JOIN geometrie g ON g.assetuuid = a.uuid
+                    INNER JOIN geometrie g ON g.asset_uuid = a.uuid
                 WHERE a_t.uri in ('https://wegenenverkeer.data.vlaanderen.be/ns/onderdeel#BitumineuzeLaag', 'https://wegenenverkeer.data.vlaanderen.be/ns/onderdeel#Onderbouw')
                   AND a.actief = TRUE
             )
@@ -281,8 +281,7 @@ class Report0048(BaseReport):
             WHERE NOT EXISTS (
                 SELECT 1
                 FROM assetrelaties a_r
-                INNER JOIN relatietypes r_t ON (a_r.relatietype = r_t.uuid)
-                WHERE a_r.bronuuid = a_bl.uuid AND r_t.uri = 'https://wegenenverkeer.data.vlaanderen.be/ns/onderdeel#LigtOp'
+                WHERE a_r.bron_asset_uuid = a_bl.uuid AND a_r.relatietype_uuid = (SELECT uuid FROM relatietypes WHERE uri = 'https://wegenenverkeer.data.vlaanderen.be/ns/onderdeel#LigtOp')
                 LIMIT 1
             ) 
         """
