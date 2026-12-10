@@ -1,4 +1,3 @@
-# TODO: Disabled due to runtime errors (invalid JSON syntax in query, GCP service account issues).
 from lib.reports.DQReport import DQReport
 from lib.reports.BaseReport import BaseReport
 
@@ -16,13 +15,12 @@ class Report0145(BaseReport):
         self.report.result_query = """
 with cte_gemeente as (
     select
-        gemeente as naam_gemeente
-        , niscode as nis
-        , provincie as naam_provincie
-        , geom as geometry
-    from gemeente
+        (loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_gemeente') as naam_gemeente
+        , (loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_provincie') as naam_provincie
+        , ST_Force2D(geom) as geometry
+    from public.assets_geometry
     where
-        provincie = 'West-Vlaanderen'
+        (loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_provincie') = 'West-Vlaanderen'
 )
 , cte_boom AS (
     SELECT
@@ -30,31 +28,25 @@ with cte_gemeente as (
         , a.toestand
         , a.actief
         , a.naam
-        , w.waarde as soortnaam_origineel
-        , l.geometry as geometry
-        , l.ident2
-        , l.ident8
-        , l.x
-        , l.y
+        , (a.attributes->>'27803bbe-ddf0-46c8-8107-130df29de615') as soortnaam_origineel
+        , g.geom as geometry
+        , (a.loc->'Locatie_puntlocatie'->'DtcPuntlocatie_weglocatie'->>'DtcWeglocatie_ident2') as ident2
+        , (a.loc->'Locatie_puntlocatie'->'DtcPuntlocatie_weglocatie'->>'DtcWeglocatie_ident8') as ident8
     from assets a
-    join locatie l on a.uuid = l.assetuuid
-    join attribuutwaarden w on a.uuid = w.assetuuid
+    join geometrie g on a.uuid = g.asset_uuid
     where
-        l.x > 21991 and l.x < 90411 and l.y > 155928 and l.y < 229725
-        and
         a.assettype = 'cd77f043-dc69-46ae-98a1-da8443ca26bf'
         and
         a.actief = true
         and
         a.toestand = 'in-gebruik'
         and
-        w.attribuutuuid = '27803bbe-ddf0-46c8-8107-130df29de615'
+        g.geom is not null
 )
 , cte_boom_incl_gemeente as NOT MATERIALIZED (
     select
         boo.*
         , gem.naam_gemeente
-        , gem.nis
         , gem.naam_provincie
     from cte_boom boo
     join cte_gemeente gem on ST_Within(boo.geometry, gem.geometry)
@@ -82,10 +74,8 @@ select
     , st_astext(b2.geometry) as boom2_geometry
 from cte_boom_incl_gemeente b1
 inner join cte_boom_incl_gemeente b2 on
-    b1.nis = b2.nis
+    b1.naam_gemeente = b2.naam_gemeente
     and b1.uuid <> b2.uuid
-    and b1.x between b2.x - 1 and b2.x + 1
-    and b1.y between b2.y - 1 and b2.y + 1
     and ST_DWithin(b1.geometry, b2.geometry, 1)
 order by b1.uuid, b2.uuid;
 """
