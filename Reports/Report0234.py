@@ -13,13 +13,10 @@ class Report0234(BaseReport):
         FOR ek IN assets
           FILTER ek.assettype_key == at_elektrische_keuring_key
           FILTER ek.AIMDBStatus_isActief == true
-          // FILTER a.toestand in ['in-ontwerp', 'in-gebruik', 'in-opbouw', 'gepland'] // 'overgedragen'
         
           /* ---- Elektrische Keuringen: single traversal, sorted ---- */
           LET bron_assets = (
             FOR v IN 1..1 INBOUND ek heeftkeuring_relaties
-              FILTER v.AIMDBStatus_isActief == true
-              FILTER v.toestand IN ['in-ontwerp', 'in-gebruik', 'in-opbouw', 'overgedragen', 'gepland']
               SORT v.KeuringObject_keuringsdatum DESC
               RETURN v
           )
@@ -42,7 +39,7 @@ class Report0234(BaseReport):
             "eig_resultaat": eig_resultaat,
             "eig_keuringsdatum": eig_keuringsdatum,
           }
-        """
+          """
 
         self.report = DQReport(name='Report0234',
                                title='Elektrische Keuring zonder HeeftKeuring relatie',
