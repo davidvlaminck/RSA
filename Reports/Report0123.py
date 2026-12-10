@@ -32,18 +32,18 @@ class Report0123(BaseReport):
             a.uuid
             , at.naam
             , at.uri
-            , left(g.wkt_string, 50000) as wkt_string
-            , st_setsrid(st_geomfromtext(g.wkt_string), 31370) as geom
-            , st_area(st_orientedenvelope(st_setsrid(st_geomfromtext(g.wkt_string), 31370))) as oppervlakte	
+            , left(g.wkt, 50000) as wkt_string
+            , st_setsrid(st_geomfromtext(g.wkt), 31370) as geom
+            , st_area(st_orientedenvelope(st_setsrid(st_geomfromtext(g.wkt), 31370))) as oppervlakte	
         from assets a
         left join assettypes at on a.assettype = at.uuid
-        left join geometrie g on a.uuid = g.assetuuid
+        left join geometrie g on a.uuid = g.asset_uuid
         where
             a.actief = true
             and
             at.uuid not in (select * from cte_assettypes_whitelist)
             and
-            st_area(st_orientedenvelope(st_setsrid(st_geomfromtext(g.wkt_string), 31370))) > 10000000
+            st_area(st_orientedenvelope(st_setsrid(st_geomfromtext(g.wkt), 31370))) > 10000000
         )
         -- main query
         select uuid, naam, uri, oppervlakte
