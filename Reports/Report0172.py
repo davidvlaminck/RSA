@@ -15,14 +15,12 @@ class Report0172(BaseReport):
         self.report.result_query = """
         with cte_asset as (
             select
-                a."uuid"
+                a.uuid
                 , a.assettype
                 , at.naam as assettype_naam
-                , g.geometry
-        --		, coalesce(g.geometry, l.geometry) as geometry
+                , g.geom as geometry
             from assets a
-            left join geometrie g on a."uuid" = g.assetuuid
-            left join locatie l on a."uuid" = l.assetuuid
+            left join geometrie g on a.uuid = g.asset_uuid
             left join assettypes at on a.assettype = at.uuid
             where
                 a.actief is true 
@@ -32,16 +30,13 @@ class Report0172(BaseReport):
                     , '3cb59344-1591-42fe-8d3f-5b9b8dd585f2' -- assettype: IMKL extra plan
                 )
                 and
-        --		coalesce(g.wkt_string, l.geometrie) ~ '^POLYGON'
-                g.wkt_string ~ '^POLYGON'
-                and st_isvalid(g.geometry) = true
+                g.wkt ~ '^POLYGON'
+                and st_isvalid(g.geom) = true
         )
         select
             a1.uuid
             , a2.uuid
             , a1.assettype_naam
-        --    , a1.geometry
-        --    , a2.geometry
             , ROW_NUMBER() OVER (PARTITION BY a1.assettype ORDER BY a1.uuid) AS counter_assettype
         from cte_asset a1
         left join cte_asset a2 on a1.geometry && a2.geometry and st_containsproperly(a1.geometry, a2.geometry)
