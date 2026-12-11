@@ -19,16 +19,14 @@ class Report0193(BaseReport):
             , a.toestand 
             , a.naam 
             , at."label" 
-            , l.geometrie
-            , i.gebruikersnaam 
+            , a.loc ->> 'geometrie' as geometrie
+            , (a.tz -> 'toezichter' ->> 'gebruikersnaam') as toezichter_gebruikersnaam
         from assets a
         left join assettypes at on a.assettype = at."uuid"
-        left join locatie l on a."uuid" = l.assetuuid 
-        left join identiteiten i on a.toezichter = i."uuid" 
         where
             a.actief is true
             and a.assettype = 'f625b904-befc-4685-9dd8-15a20b23a58b' -- SegmentController (Legacy)
-            and l.geometry is null
+            and a.loc ->> 'geometrie' is null
         order by a.toestand, a.naam
         """
 

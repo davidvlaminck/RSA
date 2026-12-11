@@ -18,20 +18,18 @@ class Report0195(BaseReport):
             , a.toestand
             , a.actief
             , a.naam
-            , a.commentaar 
-            , i.gebruikersnaam
-            , l.geometry
+            , a.notitie
+            , (a.tz -> 'toezichter' ->> 'gebruikersnaam') as toezichter_gebruikersnaam
+            , a.loc ->> 'geometrie' as geometry
         from assets a
-        left join locatie l on a."uuid" = l.assetuuid
-        left join identiteiten i on a.toezichter = i."uuid" 
         where
             a.assettype = '10377658-776f-4c21-a294-6c740b9f655e' -- Kast (Legacy)
             and
             a.actief = true
             and
-            l.geometry is null
+            a.loc ->> 'geometrie' is null
         order by
-            a.toestand, i.gebruikersnaam 
+            a.toestand, (a.tz -> 'toezichter' ->> 'gebruikersnaam') 
         """
 
     def run_report(self, sender) -> None:

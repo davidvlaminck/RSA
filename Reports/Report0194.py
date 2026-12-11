@@ -19,16 +19,14 @@ class Report0194(BaseReport):
             , a.toestand 
             , a.naam 
             , at."label" 
-            , l.geometrie  
-            , i.gebruikersnaam 
+            , a.loc ->> 'geometrie' as geometrie
+            , (a.tz -> 'toezichter' ->> 'gebruikersnaam') as toezichter_gebruikersnaam
         from assets a
         left join assettypes at on a.assettype = at."uuid"
-        left join locatie l on a."uuid" = l.assetuuid
-        left join identiteiten i on a.toezichter = i."uuid" 
         where
             a.actief is true
             and a.assettype = '8eda4230-e7dc-4b72-b02b-26d81aa1f45e' -- Afstandsbewaking (Legacy)
-            and l.geometry is null
+            and a.loc ->> 'geometrie' is null
         order by a.toestand, a.naam
         """
 

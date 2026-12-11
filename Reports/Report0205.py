@@ -27,15 +27,15 @@ class Report0205(BaseReport):
                 -- Bevestiging is een bidirectionele relatie,
                 -- De tabel dupliceren met omgekeerde bron- en doel-relaties.
                 select
-                    rel1.uuid, rel1.bronuuid, rel1.doeluuid
+                    rel1.uuid, rel1.bron_asset_uuid, rel1.doel_asset_uuid
                 from assetrelaties rel1
-                where rel1.relatietype = '3ff9bf1c-d852-442e-a044-6200fe064b20'
+                where rel1.relatietype_uuid = '3ff9bf1c-d852-442e-a044-6200fe064b20'
                   and rel1.actief is true
                 union
                 select
-                    rel2.uuid, rel2.doeluuid as bronuuid, rel2.bronuuid as doeluuid
+                    rel2.uuid, rel2.doel_asset_uuid as bron_asset_uuid, rel2.bron_asset_uuid as doel_asset_uuid
                 from assetrelaties rel2
-                where rel2.relatietype = '3ff9bf1c-d852-442e-a044-6200fe064b20'
+                where rel2.relatietype_uuid = '3ff9bf1c-d852-442e-a044-6200fe064b20'
                   and rel2.actief is true
             ),
             cte_kast_ls as (
@@ -47,8 +47,8 @@ class Report0205(BaseReport):
                     , ls.naam as ls_naam
                     , ls.naampad as ls_naampad
                 from cte_kast k
-                inner join cte_bevestiging rel on k.uuid = rel.bronuuid
-                inner join cte_ls ls on rel.doeluuid = ls."uuid"  
+                inner join cte_bevestiging rel on k.uuid = rel.bron_asset_uuid
+                inner join cte_ls ls on rel.doel_asset_uuid = ls."uuid"  
             ),
             cte_kast_bevestigingsrelatie_ls_ontbreekt as (
                 select

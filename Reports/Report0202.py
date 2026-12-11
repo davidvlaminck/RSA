@@ -22,8 +22,8 @@ class Report0202(BaseReport):
                     , a2."uuid" as otl_uuid
                     , a2."naam" as otl_naam
                 from assets a1  -- VPLMast (Legacy)
-                left join assetrelaties rel on a1."uuid" = rel.doeluuid 
-                left join assets a2 on a2."uuid" = rel.bronuuid -- WVLichtmast (OTL)
+                left join assetrelaties rel on a1."uuid" = rel.doel_asset_uuid 
+                left join assets a2 on a2."uuid" = rel.bron_asset_uuid -- WVLichtmast (OTL)
                 where
                     a1.assettype = '4dfad588-277c-480f-8cdc-0889cfaf9c78'  -- VPLMast (Legacy)
                     and
@@ -33,7 +33,7 @@ class Report0202(BaseReport):
                     and
                     a2.actief is true
                     and
-                    rel.relatietype = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'  -- Hoortbij
+                    rel.relatietype_uuid = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'  -- Hoortbij
                 order by
                     a1.uuid
             )
