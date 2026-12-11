@@ -14,11 +14,10 @@ class Report0185(BaseReport):
             SELECT 
                 a.uuid, 
                 a.naam as netwerkelement_naam,
-                coalesce(g.geometry, l.geometry) as geometry
+                coalesce(g.geom, st_geomfromewkt(NULLIF(a.loc ->> 'Locatie_geometrie', ''))) as geometry
             FROM 
                 assets a
             left join geometrie g on a.uuid = g.asset_uuid
-            left join locatie l on a.uuid = l.assetuuid
             WHERE
                 a.assettype = 'b6f86b8d-543d-4525-8458-36b498333416'  -- Netwerkelement
                 AND a.actief = TRUE 
@@ -28,11 +27,10 @@ class Report0185(BaseReport):
                 a.uuid, 
                 a.naam as ip_naam,
                 a.naampad as ip_naampad,
-                coalesce(g.geometry, l.geometry) as geometry
+                coalesce(g.geom, st_geomfromewkt(NULLIF(a.loc ->> 'Locatie_geometrie', ''))) as geometry
             from
                 assets a
             left join geometrie g on a.uuid = g.asset_uuid
-            left join locatie l on a.uuid = l.assetuuid
             where
                 a.assettype = '5454b9b1-1bf4-4096-a124-1e3aeee725a2'
                 and
