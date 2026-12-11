@@ -46,6 +46,7 @@ class Report0235(BaseReport):
             "uuid": a._key,
             "typeURI": a.AIMObject_typeURI,
             "naam": a.AIMNaamObject_naam,
+            "naampad": a.NaampadObject_naampad,
             "status": a.AIMDBStatus_isActief,
             "toestand": a.toestand,
             "aantal_toezichters": aantal_toezichters,
@@ -58,7 +59,7 @@ class Report0235(BaseReport):
         self.report = DQReport(name='Report0235',
                                title='Combinatie toezichter en toezichtsgroep waarbij minstens een van beide leeg is',
                                datasource='ArangoDB',
-                               persistent_column='J',
+                               persistent_column='K',
                                link_type='eminfra',
                                excel_filename='[RSA] Combinatie toezichter en toezichtsgroep waarbij minstens een van beide leeg is.xlsx')
 
