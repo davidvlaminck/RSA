@@ -729,9 +729,9 @@ class SharepointClient:
                     local_path = futures[future]
                     try:
                         future.result()
-                    except (RequestException, OSError, RuntimeError) as exc:
+                    except (RequestException, OSError) as exc:
                         logger.error("Failed to download %s: %s", local_path, exc)
-                        raise exc
+                        raise
             elapsed = time.time() - start_time
             logger.info(
                 "Completed parallel download of %s files in %.2fs",
@@ -1094,32 +1094,16 @@ class SharepointClient:
         document_library_id: str | None,
     ) -> int:
         """Delete remote items not present locally. Returns error count."""
-        import time
-
         errors = 0
         for name, remote_item in remote_items.items():
             if name in local_names or self._should_skip(name):
                 continue
-            attempts = 0
-            while True:
-                try:
-                    logger.info("Deleting remote-only item: %s", name)
-                    self._delete_library_item_recursive(remote_item["id"], document_library_id)
-                    break
-                except (RequestException, OSError, RuntimeError) as exc:
-                    msg = str(exc)
-                    if "423" in msg or "locked" in msg.lower() or "resourceLocked" in msg:
-                        attempts += 1
-                        if attempts <= 3:
-                            logger.warning("Remote item %s locked (423); retrying in 5s (attempt %s/3)...", name, attempts)
-                            time.sleep(5)
-                            continue
-                        logger.warning("Remote item %s still locked after retries; skipping.", name)
-                        errors += 1
-                        break
-                    errors += 1
-                    logger.error("Failed to delete remote item %s: %s", name, exc)
-                    break
+            try:
+                logger.info("Deleting remote-only item: %s", name)
+                self._delete_library_item_recursive(remote_item["id"], document_library_id)
+            except (RequestException, OSError) as exc:
+                errors += 1
+                logger.error("Failed to delete remote item %s: %s", name, exc)
         return errors
 
     def _sync_local_dir_to_library(
@@ -1205,7 +1189,7 @@ class SharepointClient:
 
             # Sync
             uploaded, updated, errors = self._sync_local_dir_to_library(local_path, parent_id, document_library_id)
-        except (RequestException, OSError, RuntimeError) as exc:
+        except (RequestException, OSError) as exc:
             logger.error("sync_local_to_library failed: %s", exc)
             return False
         else:
@@ -1799,7 +1783,7 @@ def upload_after_run(
     try:
         success = client.sync_local_to_library(local_folder, remote_folder_path, document_library_id)
         set_phase("sharepoint_upload", "completed" if success else "failed")
-    except (RequestException, OSError, RuntimeError) as exc:
+    except (RequestException, OSError) as exc:
         logger.error("upload_after_run failed: %s", exc)
         set_phase("sharepoint_upload", "failed")
         return False
