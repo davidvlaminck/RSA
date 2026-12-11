@@ -11,9 +11,9 @@ class Report0179(BaseReport):
 
         self.report.result_query = """
 with cte_bestek_zonder_aannemer as (
-	select uuid as bestekuuid, edeltadossiernummer, edeltabesteknummer, aannemernaam
+	select uuid as bestek_uuid, edelta_dossiernummer, edelta_besteknummer, aannemer_naam
 	from bestekken
-	where aannemernaam is null
+	where aannemer_naam is null
 )
 select
 	a."uuid"
@@ -22,21 +22,22 @@ select
 	, a.actief 
 	, a.naampad 
 	, a.naam
+	, a.notitie
 	, bk.koppelingstatus
-	, b.bestekuuid
-	, b.edeltadossiernummer
-	, b.edeltabesteknummer
-	, b.aannemernaam
+	, b.bestek_uuid
+	, b.edelta_dossiernummer
+	, b.edelta_besteknummer
+	, b.aannemer_naam
 from assets a
-left join bestekkoppelingen bk on a.uuid = bk.assetuuid 
-left join cte_bestek_zonder_aannemer b on bk.bestekuuid = b.bestekuuid
+left join bestekkoppelingen bk on a.uuid = bk.asset_uuid 
+left join cte_bestek_zonder_aannemer b on bk.bestek_uuid = b.bestek_uuid
 where
 	bk.koppelingstatus = 'actief'
 	and
-	b.bestekuuid is not null
+	b.bestek_uuid is not null
 --	and 
 --	a."uuid" = 'af795ae4-33d8-43f5-a5c5-fc5576866d45'
-order by b.bestekuuid, toestand
+order by b.bestek_uuid, toestand
 	    """
 
     def run_report(self, sender) -> None:
