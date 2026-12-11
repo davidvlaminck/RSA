@@ -24,21 +24,18 @@ class Report0121(BaseReport):
             a.uuid
             , a.naam
             , dubbele_namen.aantal
-            , a2.waarde AS "type"
-            , a3.waarde AS merk
-            , b.edeltadossiernummer AS bestek_dossiernummer
-            , b.edeltabesteknummer  AS bestek_besteknummer
-            , b.aannemernaam AS bestek_aannemernaam
+            , a.attributes ->> 'Netwerkpoort_type' AS "type"
+            , a.attributes ->> 'Netwerkpoort_merk' AS merk
+            , b.edelta_dossiernummer AS bestek_dossiernummer
+            , b.edelta_besteknummer  AS bestek_besteknummer
+            , b.aannemer_naam AS bestek_aannemernaam
         FROM assets a
             INNER JOIN dubbele_namen ON dubbele_namen.naam = a.naam
-            LEFT JOIN attribuutwaarden a2 ON a.uuid = a2.assetuuid AND a2.attribuutuuid = '97977fa6-732b-4222-94fa-b9723945bd79' -- Netwerkpoort.type
-            LEFT JOIN attribuutwaarden a3 ON a.uuid = a3.assetuuid AND a3.attribuutuuid = '6db57eb2-e3ea-461f-812b-2d8fae7c2b0f' -- Netwerkpoort.merk	
-            LEFT JOIN bestekkoppelingen bk ON a.uuid = bk.assetuuid 
-            LEFT JOIN bestekken b ON bk.bestekuuid = b.uuid
+            LEFT JOIN bestekkoppelingen bk ON a.uuid = bk.asset_uuid 
+            LEFT JOIN bestekken b ON bk.bestek_uuid = b.uuid
         WHERE a.actief = TRUE AND a.assettype = '6b3dba37-7b73-4346-a264-f4fe5b796c02' -- Netwerkpoort
         ORDER BY a.naam;
-
-            """
+        """
 
     def run_report(self, sender) -> None:
         self.report.run_report(sender=sender)
