@@ -12,29 +12,29 @@ class Report0108(BaseReport):
         self.report.result_query = """
             with cte_geom as (
             SELECT
-                assetuuid
-                , wkt_string
-                , SUBSTRING("wkt_string" FROM '^(POINT Z|LINESTRING Z|POLYGON Z)') AS wkt_string_prefix
-                , st_geomfromtext(wkt_string) as geom
+                asset_uuid
+                , wkt
+                , SUBSTRING("wkt" FROM '^(POINT Z|LINESTRING Z|POLYGON Z)') AS wkt_prefix
+                , st_geomfromtext(wkt) as geom
             FROM geometrie
             WHERE 
-                wkt_string IS NOT null
+                wkt IS NOT null
             ), cte_geom_multiparts as (
             select
-                assetuuid
+                asset_uuid
                 , st_geometrytype(geom) as geometry_type
                 , geom
             from cte_geom
-            where wkt_string ~ '^MULTI.*$' 
+            where wkt ~ '^MULTI.*$' 
             )
             select 
-                g.assetuuid
+                g.asset_uuid
                 , g.geometry_type
                 , st_numgeometries(geom) as aantal_delen 
                 , at.naam
                 , at.URI
             from cte_geom_multiparts g
-            left JOIN assets a ON g.assetuuid = a.uuid
+            left JOIN assets a ON g.asset_uuid = a.uuid
             LEFT JOIN assettypes at ON a.assettype = at.uuid
             where
                 a.actief = 'true'

@@ -17,11 +17,11 @@ class Report0140(BaseReport):
                 -- HoortBij-relaties
                 with cte_relatie_hoortbij as (
                     select
-                        r.bronuuid
-                        , r.doeluuid
+                        r.bron_asset_uuid
+                        , r.doel_asset_uuid
                     from assetrelaties r 
                     where
-                        r.relatietype = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'
+                        r.relatietype_uuid = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2'
                         and
                         r.actief = True
                 ),
@@ -39,8 +39,8 @@ class Report0140(BaseReport):
                         , ag.ovo_code as otl_betrokkene_ovo_code
                     from assets a
                     inner join assettypes at on a.assettype = at.uuid
-                    left join betrokkenerelaties b on a.uuid = b.bronassetuuid and b.actief is true and b.rol = 'toezichter'
-                    left join agents ag on b.doeluuid = ag.uuid
+                    left join betrokkenerelaties b on a.uuid = b.bron_asset_uuid and b.actief is true and b.rol = 'toezichter'
+                    left join agents ag on b.doel_agent_uuid = ag.uuid
                     where
                         at.uri ~ '^https://wegenenverkeer.data.vlaanderen.be.*'
                         and
@@ -58,7 +58,7 @@ class Report0140(BaseReport):
                         )
                 ),
                 -- Legacy-asset met toezichthouder
-                -- Toezichthouder via toezichter en toezichtsgroep
+                -- Toezichthouder via assets.tz jsonb
                 cte_asset_lgc as (
                     select
                         a.uuid as lgc_uuid
@@ -66,15 +66,13 @@ class Report0140(BaseReport):
                         , a.naam as lgc_naam
                         , at.uri lgc_uri
                         , at.definitie as lgc_definitie
-                        , concat(i.voornaam, ' ', i.naam) as lgc_toezichter_naam
-                        , i.gebruikersnaam as lgc_toezichthouder_gebruikersnaam
-                        , t.naam as lgc_toezichtsgroep_naam
-                        , t.typegroep as lgc_toezichtsgroep_typegroep
-                        , t.referentie as lgc_toezichtsgroep_referentie
+                        , (a.tz -> 'toezichter' ->> 'voornaam') || ' ' || (a.tz -> 'toezichter' ->> 'naam') as lgc_toezichter_naam
+                        , (a.tz -> 'toezichter' ->> 'gebruikersnaam') as lgc_toezichthouder_gebruikersnaam
+                        , (a.tz -> 'toezichtgroep' ->> 'naam') as lgc_toezichtsgroep_naam
+                        , (a.tz -> 'toezichtgroep' ->> 'typegroep') as lgc_toezichtsgroep_typegroep
+                        , (a.tz -> 'toezichtgroep' ->> 'referentie') as lgc_toezichtsgroep_referentie
                     from assets a
                     inner join assettypes at on a.assettype = at.uuid
-                    left join identiteiten i on a.toezichter = i.uuid
-                    left join toezichtgroepen t on a.toezichtgroep = t.uuid
                     where
                         at.uri ~ '^https://lgc.data.wegenenverkeer.be.*'
                         and
@@ -86,11 +84,11 @@ class Report0140(BaseReport):
                 -- Legacy en OTL-assets die via HoortBij-relatie aan elkaar zijn gekoppeld en die een verschillende toezichthouder kennen.
                 select
                     otl.*
-                    , concat('https://apps.mow.vlaanderen.be/eminfra/installaties/', rel.doeluuid) as lgc_link_eminfra
+                    , concat('https://apps.mow.vlaanderen.be/eminfra/installaties/', rel.doel_asset_uuid) as lgc_link_eminfra
                     , lgc.*
                 from cte_relatie_hoortbij rel
-                inner join cte_asset_lgc lgc on rel.doeluuid = lgc.lgc_uuid
-                inner join cte_asset_otl otl on rel.bronuuid = otl.otl_uuid
+                inner join cte_asset_lgc lgc on rel.doel_asset_uuid = lgc.lgc_uuid
+                inner join cte_asset_otl otl on rel.bron_asset_uuid = otl.otl_uuid
                 where
                     -- alle use-cases van toezichters
                     (lower(otl.otl_betrokkene_naam) not like 'lantis' and otl.otl_betrokkene_naam != lgc.lgc_toezichter_naam)

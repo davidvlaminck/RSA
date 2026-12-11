@@ -17,12 +17,12 @@ class Report0131(BaseReport):
                 select
                     a.uuid
                     , at.label as assettype_label
-                    , st_geomfromtext(g.wkt_string) as geom
-                    , st_npoints(st_geomfromtext(g.wkt_string)) as npoints 
+                    , st_geomfromtext(g.wkt) as geom
+                    , st_npoints(st_geomfromtext(g.wkt)) as npoints 
                 from assets a
-                left join geometrie g on a.uuid = g.assetuuid
+                left join geometrie g on a.uuid = g.asset_uuid
                 left join assettypes at on a.assettype = at.uuid
-                where g.wkt_string ~ '^POLYGON*'
+                where g.wkt ~ '^POLYGON*'
                   and at.uri !~ '^https://lgc.data.*'
             )
             select

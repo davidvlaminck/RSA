@@ -153,7 +153,7 @@ select
     , at.uri
     , a.naampad
     , a.naam
-    , a.commentaar 
+    , a.notitie 
 FROM assets a
 left join assettypes at on a.assettype = at.uuid
 left join cte_assets_verweven1 whitelist1 on a."uuid" = whitelist1.uuid
