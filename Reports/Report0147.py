@@ -28,7 +28,7 @@ with cte_gemeente as (
         , a.toestand
         , a.actief
         , a.naam
-        , (a.attributes->>'27803bbe-ddf0-46c8-8107-130df29de615') as soortnaam_origineel
+        , (a.attributes->>'VegetatieElement_soortnaam') as soortnaam_origineel
         , g.geom as geometry
         , (a.loc->'Locatie_puntlocatie'->'DtcPuntlocatie_weglocatie'->>'DtcWeglocatie_ident2') as ident2
         , (a.loc->'Locatie_puntlocatie'->'DtcPuntlocatie_weglocatie'->>'DtcWeglocatie_ident8') as ident8
