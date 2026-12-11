@@ -1,0 +1,116 @@
+// AQL query (optimized proposal):
+/*
+Z30 Groep -[HoortBij]- DynZ30Bord -[Voedt]<- Laagspanningsbord / Forfaitaire Aansluiting <- [HeeftKeuring]- ElektrischeKeuring
+
+Retrieves all voedingsbron(nen) of a DynZ30Bord (a2) via incoming voedt_relaties.
+a2 may have zero, one, or two incoming voedings relations (Laagspanningsbord and/or
+ForfaitaireAansluiting). All are consolidated into a single output row per (a1, a2):
+  - both exist  -> both column groups populated
+  - only one    -> its columns populated, the other left empty (null)
+  - none        -> both column groups null (row still returned)
+*/
+
+LET at_z30groep_key = FIRST(FOR at IN assettypes FILTER at.short_uri == 'installatie#Z30Groep' LIMIT 1 RETURN at._key)
+LET at_dynz30bord_key = FIRST(FOR at IN assettypes FILTER at.short_uri == 'onderdeel#DynBordZ30' LIMIT 1 RETURN at._key)
+LET at_laagspanningsbord_key = FIRST(FOR at IN assettypes FILTER at.short_uri == 'onderdeel#Laagspanningsbord' LIMIT 1 RETURN at._key)
+LET at_forfaitaireaansluiting_key = FIRST(FOR at IN assettypes FILTER at.short_uri == 'onderdeel#ForfaitaireAansluiting' LIMIT 1 RETURN at._key)
+LET at_elektrischekeuring_key = FIRST(FOR at IN assettypes FILTER at.short_uri == 'onderdeel#ElektrischeKeuring' LIMIT 1 RETURN at._key)
+
+/* ---- Z30 Groep ---- */
+FOR a1 IN assets
+  // DEV
+  //  FILTER a1._key == ''
+  // FILTER a1.AIMNaamObject_naam == 'BZ0435'
+
+  FILTER a1.assettype_key == at_z30groep_key
+  FILTER a1.AIMDBStatus_isActief == true
+  FILTER a1.toestand not in ['overgedragen']
+
+  LET adres_array = a1.loc.Locatie_puntlocatie.DtcPuntlocatie_adres
+  LET adres = concat_separator(" ", [adres_array.DtcAdres_straat, adres_array.DtcAdres_nummer, adres_array.DtcAdres_postcode, adres_array.DtcAdres_gemeente])
+  LET provincie = adres_array.DtcAdres_provincie
+  FILTER provincie == 'Vlaams-Brabant'
+
+  /* ---- Dynamisch Zone 30 bord ---- */
+  FOR a2 IN 1..1 INBOUND a1 hoortbij_relaties
+      FILTER a2.assettype_key == at_dynz30bord_key
+      FILTER a2.AIMDBStatus_isActief == true
+
+      /*
+       * Single traversal collects ALL active incoming voedings relations to a2
+       * of either target type. Replaces the two nested dependent loops.
+       */
+      LET voedingen = (
+        FOR v IN 1..1 INBOUND a2 voedt_relaties
+          FILTER v.assettype_key IN [at_laagspanningsbord_key, at_forfaitaireaansluiting_key]
+          FILTER v.AIMDBStatus_isActief == true
+          RETURN v
+      )
+
+      /* Count the number of times there is an incoming voeding-relatie */
+      /* Meerdere voedingen worden aangepakt in het andere rapport. */
+      LET nbr_voeding = LENGTH(voedingen)
+      FILTER nbr_voeding == 1
+
+      /* Elektrische Keuringen */
+      LET voeding = FIRST(FOR v IN voedingen LIMIT 1 RETURN v)
+      LET elektrische_keuringen = (
+        FOR ek IN 1..1 INBOUND voeding heeftkeuring_relaties
+          FILTER ek.assettype_key == at_elektrischekeuring_key
+          FILTER ek.AIMDBStatus_isActief == true
+          FILTEr ek.toestand == ['in-gebruik', 'in-ontwerp']
+          RETURN ek
+      )
+      LET nbr_elektrische_keuringen = LENGTH(elektrische_keuringen)
+
+
+      /* Split the collected relations into the two expected types (at most one of each) */
+      LET lsb = FIRST(FOR v IN voedingen FILTER v.assettype_key == at_laagspanningsbord_key LIMIT 1 RETURN v)
+      LET forfaitaire = FIRST(FOR v IN voedingen FILTER v.assettype_key == at_forfaitaireaansluiting_key LIMIT 1 RETURN v)
+
+      SORT a1.AIMNaamObject_naam asc, a2.AIMNaamObject_naam asc
+
+      RETURN {
+        // locatie-info
+        "adres": adres,
+        "provincie": provincie,
+
+        // Z30 Groep
+        "z30g.typeURI": a1["@type"],
+        "z30g.assetId.identificator": concat(a1._key, '-aW5zdGFsbGF0aWUjWjMwR3JvZXA'),
+        "z30g.status": a1.AIMDBStatus_isActief,
+        "z30g.toestand": a1.toestand,
+        "z30g.naam": a1.AIMNaamObject_naam,
+        "z30g.naampad": a1.NaampadObject_naampad,
+
+        // Dynamisch Zone 30 bord
+        "dynz30b.typeURI": a2["@type"],
+        "dynz30b.assetId.identificator": concat(a2._key, '-b25kZXJkZWVsI0R5bkJvcmRaMzA'),
+        "dynz30b.status": a2.AIMDBStatus_isActief,
+        "dynz30b.toestand": a2.toestand,
+        "dynz30b.naam": a2.AIMNaamObject_naam,
+        "dynz30b.naampad": a2.NaampadObject_naampad,
+
+        // Aantal voedingsrelaties
+        "aantal_voedingsrelaties": nbr_voeding,
+
+        // Laagspanningsbord -> null when absent
+        "lsb.typeURI": lsb != null ? lsb["@type"] : null,
+        "lsb.assetId.identificator": lsb != null ? concat(lsb._key, '-b25kZXJkZWVsI0xhYWdzcGFubmluZ3Nib3Jk') : null,
+        "lsb.status": lsb != null ? lsb.AIMDBStatus_isActief : null,
+        "lsb.toestand": lsb != null ? lsb.toestand : null,
+        "lsb.naam": lsb != null ? lsb.AIMNaamObject_naam : null,
+        "lsb.naampad": lsb != null ? lsb.NaampadObject_naampad : null,
+
+        // Forfaitaire Aansluiting -> null when absent
+        "fa.typeURI": forfaitaire != null ? forfaitaire["@type"] : null,
+        "fa.assetId.identificator": forfaitaire != null ? concat(forfaitaire._key, '-b25kZXJkZWVsI0ZvcmZhaXRhaXJlQWFuc2x1aXRpbmc') : null,
+        "fa.status": forfaitaire != null ? forfaitaire.AIMDBStatus_isActief : null,
+        "fa.toestand": forfaitaire != null ? forfaitaire.toestand : null,
+        "fa.naam": forfaitaire != null ? forfaitaire.AIMNaamObject_naam : null,
+        "fa.naampad": forfaitaire != null ? forfaitaire.NaampadObject_naampad : null,
+
+        // Elektrische Keuringen
+        "nbr_elektrische_keuringen": nbr_elektrische_keuringen,
+        "elektrische_keuringen": concat_separator("; ", elektrische_keuringen),
+      }
