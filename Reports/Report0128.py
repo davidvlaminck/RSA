@@ -19,14 +19,13 @@ class Report0128(BaseReport):
          * */
         WITH cte_geom_tabel AS (
             SELECT lgc.uuid AS lgc_uuid, otl.uuid AS otl_uuid, 
-                ST_SetSRID(ST_Point(x, y), 31370) AS lgc_geom, 
-                ST_SetSRID(ST_GeomFromText(wkt_string), 31370) AS otl_geom 
+                ST_SetSRID(ST_Point((lgc.loc ->> 'x')::numeric, (lgc.loc ->> 'y')::numeric), 31370) AS lgc_geom, 
+                ST_SetSRID(ST_GeomFromText(g.wkt), 31370) AS otl_geom 
             FROM assets lgc 
-                INNER JOIN locatie llgc ON lgc.uuid = llgc.assetuuid 
-                INNER JOIN assetrelaties a ON lgc.uuid = a.doeluuid 
-                    AND a.relatietype = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2' -- HoortBij
-                INNER JOIN assets otl ON otl.uuid = a.bronuuid 
-                INNER JOIN geometrie gotl ON otl.uuid = gotl.assetuuid 
+                INNER JOIN assetrelaties a ON lgc.uuid = a.doel_asset_uuid 
+                    AND a.relatietype_uuid = '812dd4f3-c34e-43d1-88f1-3bcd0b1e89c2' -- HoortBij
+                INNER JOIN assets otl ON otl.uuid = a.bron_asset_uuid 
+                INNER JOIN geometrie g ON otl.uuid = g.asset_uuid 
             WHERE lgc.actief = TRUE AND lgc.assettype = '4dfad588-277c-480f-8cdc-0889cfaf9c78' -- VPLMast
                 AND otl.actief = TRUE AND otl.assettype = '478add39-e6fb-4b0b-b090-9c65e836f3a0' -- WVLichtmast
                 ), 
