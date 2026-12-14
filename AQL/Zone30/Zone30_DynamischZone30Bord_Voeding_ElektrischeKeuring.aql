@@ -20,7 +20,7 @@ LET at_elektrischekeuring_key = FIRST(FOR at IN assettypes FILTER at.short_uri =
 FOR a1 IN assets
   // DEV
   //  FILTER a1._key == ''
-  // FILTER a1.AIMNaamObject_naam == 'BZ0435'
+  // FILTER a1.AIMNaamObject_naam == 'BZ0435'  // Huldenberg Sint-Jansbergsteenweg
 
   FILTER a1.assettype_key == at_z30groep_key
   FILTER a1.AIMDBStatus_isActief == true
@@ -55,10 +55,10 @@ FOR a1 IN assets
       /* Elektrische Keuringen */
       LET voeding = FIRST(FOR v IN voedingen LIMIT 1 RETURN v)
       LET elektrische_keuringen = (
-        FOR ek IN 1..1 INBOUND voeding heeftkeuring_relaties
+        FOR ek IN 1..1 OUTBOUND voeding heeftkeuring_relaties
           FILTER ek.assettype_key == at_elektrischekeuring_key
           FILTER ek.AIMDBStatus_isActief == true
-          FILTEr ek.toestand == ['in-gebruik', 'in-ontwerp']
+          FILTER ek.toestand in ['in-gebruik', 'in-ontwerp']
           RETURN ek
       )
       LET nbr_elektrische_keuringen = LENGTH(elektrische_keuringen)
