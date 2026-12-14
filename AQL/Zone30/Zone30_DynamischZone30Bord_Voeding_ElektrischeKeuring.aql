@@ -62,6 +62,7 @@ FOR a1 IN assets
           RETURN ek
       )
       LET nbr_elektrische_keuringen = LENGTH(elektrische_keuringen)
+      LET ek_naam_array = (FOR ek in elektrische_keuringen RETURN ek.AbstracteAanvullendeGeometrie_naam)
 
 
       /* Split the collected relations into the two expected types (at most one of each) */
@@ -112,5 +113,6 @@ FOR a1 IN assets
 
         // Elektrische Keuringen
         "nbr_elektrische_keuringen": nbr_elektrische_keuringen,
-        "elektrische_keuringen": concat_separator("; ", elektrische_keuringen),
+        // "elektrische_keuringen": concat_separator("; ", elektrische_keuringen),
+        "ek.naam": concat_separator("; ", ek_naam_array),
       }
