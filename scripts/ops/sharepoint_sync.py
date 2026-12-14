@@ -1,9 +1,11 @@
 """SharePoint sync helpers mirroring Google Drive upload/download for RSA."""
 import os
+import logging
 from pathlib import Path
 
 from API.clients.sharepoint import SharepointClient
 
+logger = logging.getLogger(__name__)
 
 def _client():
     return SharepointClient(
@@ -24,7 +26,15 @@ def _aimdata_library_id(client):
 def sync_local_to_sharepoint(local_folder: str | Path) -> bool:
     client = _client()
     lib_id = _aimdata_library_id(client)
-    return client.sync_local_to_library(local_folder, "RSA", lib_id)
+    
+    # Validate local mirror first to ensure bucket folders exist
+    local_path = Path(local_folder)
+    valid, reason = client.validate_local_mirror(local_path)
+    if not valid:
+        logger.warning("Local mirror validation failed: %s. Proceeding anyway.", reason)
+    
+    # delete_remote_only=False: only upload/update files, don't delete remote-only items
+    return client.sync_local_to_library(local_folder, "RSA", lib_id, delete_remote_only=False)
 
 
 def sync_sharepoint_to_local(local_folder: str | Path) -> bool:
