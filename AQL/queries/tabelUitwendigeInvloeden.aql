@@ -1,0 +1,36 @@
+// AQL query:
+LET at_hscabine_key = FIRST(FOR at IN assettypes FILTER at.short_uri == 'onderdeel#HSCabine' LIMIT 1 RETURN at._key)
+LET at_wegkantkast_key = FIRST(FOR at IN assettypes FILTER at.short_uri == 'onderdeel#Wegkantkast' LIMIT 1 RETURN at._key)
+
+/* ---- HSCabine en Wegkantkast ---- */
+FOR a IN assets
+  // DEV
+  //  FILTER a1._key == ''
+  //  FILTER a1.AIMNaamObject_naam == 'BZ0105'
+  // FILTER a1.AIMNaamObject_naam == 'BZ7012'
+
+  FILTER a.assettype_key IN [at_hscabine_key, at_wegkantkast_key]
+  FILTER a.AIMDBStatus_isActief == true
+  FILTER a.toestand not in ['uit-gebruik', 'verwijderd', 'overgedragen', 'geannuleerd'] // test: hoeveel zijn dit er?
+
+  LET adres_array = a.loc.Locatie_puntlocatie.DtcPuntlocatie_adres
+  LET adres = concat_separator(" ", [adres_array.DtcAdres_straat, adres_array.DtcAdres_nummer, adres_array.DtcAdres_postcode, adres_array.DtcAdres_gemeente])
+  LET provincie = adres_array.DtcAdres_provincie
+  FILTER provincie IN ['Vlaams-Brabant', 'Brussel']
+
+  // Sorteer volgens assettype
+  SORT a.assettype_key
+
+  RETURN {
+    // locatie-info
+    "adres": adres,
+    "provincie": provincie,
+
+    // asset
+    "typeURI": a["@type"],
+    "assetId.identificator": concat(a._key, '-aW5zdGFsbGF0aWUjWjMwR3JvZXA'),
+    "status": a.AIMDBStatus_isActief,
+    "toestand": a.toestand,
+    "naam": a.AIMNaamObject_naam,
+    "naampad": a.NaampadObject_naampad,
+  }
