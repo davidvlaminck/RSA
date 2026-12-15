@@ -30,7 +30,7 @@ FOR a IN assets
 
     // asset
     "typeURI": a["@type"],
-    "assetId.identificator": concat(a._key, '-aW5zdGFsbGF0aWUjWjMwR3JvZXA'),
+    "assetId.identificator": a._key,
     "status": a.AIMDBStatus_isActief,
     "toestand": a.toestand,
     "naam": a.AIMNaamObject_naam,
