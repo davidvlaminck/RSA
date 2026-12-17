@@ -15,12 +15,14 @@ class Report0148(BaseReport):
         self.report.result_query = """
 with cte_gemeente as (
     select
-        (loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_gemeente') as naam_gemeente
-        , (loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_provincie') as naam_provincie
-        , ST_Force2D(geom) as geometry
-    from public.assets_geometry
+        a.uuid,
+        (a.loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_gemeente') as naam_gemeente
+        , (a.loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_provincie') as naam_provincie
+        , ST_Force2D(g.geom) as geometry
+    from assets a
+    join geometrie g on a.uuid = g.asset_uuid
     where
-        (loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_provincie') = 'Antwerpen'
+        (a.loc->'Locatie_puntlocatie'->'DtcPuntlocatie_adres'->>'DtcAdres_provincie') = 'Antwerpen'
 )
 , cte_boom AS (
     SELECT
