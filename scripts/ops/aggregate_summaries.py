@@ -34,6 +34,54 @@ logger = logging.getLogger(__name__)
 BRUSSELS = ZoneInfo('Europe/Brussels')
 
 
+def _normalize_to_brussels_string(val) -> str:
+    if val is None:
+        return ''
+    if isinstance(val, (int, float)):
+        return str(val)
+    s = str(val).strip()
+    if s == '':
+        return ''
+    try:
+        iso = s.replace('Z', '+00:00') if s.endswith('Z') else s
+        dt = None
+        try:
+            dt = datetime.fromisoformat(iso)
+        except Exception:
+            dt = None
+        if dt is None:
+            fmts = [
+                '%Y-%m-%d %H:%M:%S',
+                '%Y-%m-%dT%H:%M:%S.%f%z',
+                '%Y-%m-%dT%H:%M:%S%z',
+                '%Y-%m-%d %H:%M:%S%z',
+                '%Y-%m-%dT%H:%M:%S.%f',
+                '%Y-%m-%dT%H:%M:%S',
+            ]
+            for f in fmts:
+                try:
+                    dt = datetime.strptime(s, f)
+                    break
+                except Exception:
+                    dt = None
+        if dt is None:
+            m = re.search(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:?\d{2}|Z)?", s)
+            if m:
+                piece = m.group(0).replace('Z', '+00:00')
+                try:
+                    dt = datetime.fromisoformat(piece)
+                except Exception:
+                    dt = None
+        if dt is None:
+            return s
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=BRUSSELS)
+        dt_utc = dt.astimezone(BRUSSELS)
+        return dt_utc.strftime('%Y-%m-%d %H:%M:%S')
+    except Exception:
+        return str(val)
+
+
 def apply_payload(excel: ExcelOutput, payload: Dict[str, Any], output_dir: Path, wb=None) -> Path | None:
     op = payload['operation']
     fname = payload.get('excel_filename') or payload.get('spreadsheet_id')
@@ -122,250 +170,67 @@ def apply_payload(excel: ExcelOutput, payload: Dict[str, Any], output_dir: Path,
         return wb_path.resolve()
 
     elif op == 'write_cell':
-        if wb is not None:
-            cell = payload['cell']
-            value = payload['value']
-            report_name = (payload.get('meta', {}).get('report') or '').strip().lower()
-
-            def _resolve_overzicht_row(target_row: int) -> int:
-                if sheet != 'Overzicht' or not report_name:
-                    return target_row
-                try:
-                    if sheet not in wb.sheetnames:
-                        return target_row
-                    ws = wb[sheet]
-                    max_search = min(5000, ws.max_row or 1000)
-                    for r in range(4, max_search + 1):
-                        fv = ws.cell(row=r, column=6).value
-                        if fv and str(fv).strip().lower() == report_name:
-                            return r
-                    append_row = max(4, (ws.max_row or 0) + 1)
-                    for r in range(4, max(4, (ws.max_row or 0)) + 1):
-                        fv = ws.cell(row=r, column=6).value
-                        if fv is None or str(fv).strip() == '':
-                            append_row = r
-                            break
-                    ws.cell(row=append_row, column=6).value = payload.get('meta', {}).get('report')
-                    return append_row
-                except Exception:
-                    return target_row
-
-            col_letters = ''.join([c for c in cell if c.isalpha()])
-            if sheet == 'Overzicht' and col_letters.upper() == 'C':
-                if isinstance(value, list) and len(value) >= 1:
-                    try:
-                        normalized = _normalize_to_brussels_string(value[0])
-                        value[0] = normalized
-                    except Exception:
-                        pass
-                else:
-                    try:
-                        normalized = _normalize_to_brussels_string(value)
-                        value = normalized
-                    except Exception:
-                        pass
-
-            row_digits = ''.join([c for c in cell if c.isdigit()])
-            base_row_index = int(row_digits) if row_digits else 1
-            target_row_index = _resolve_overzicht_row(base_row_index)
-
-            if sheet not in wb.sheetnames:
-                wb.create_sheet(sheet)
-            ws = wb[sheet]
-
-            if isinstance(value, list):
-                from outputs.sheets_cell import SheetsCell
-                sc = SheetsCell(cell)
-                col_index = sc._column_int
-                row_index = target_row_index
-                for i, v in enumerate(value):
-                    ws.cell(row=row_index, column=col_index + i).value = v
-            else:
-                from outputs.sheets_cell import SheetsCell
-                sc = SheetsCell(cell)
-                if isinstance(value, dict) and isinstance(value.get('hyperlink'), str):
-                    ws_cell = ws.cell(row=target_row_index, column=sc._column_int)
-                    ws_cell.value = value.get('display', 'Link')
-                    ws_cell.hyperlink = value['hyperlink']
-                else:
-                    ws.cell(row=target_row_index, column=sc._column_int).value = value
-            return wb_path
-
         cell = payload['cell']
         value = payload['value']
-        wb_path = Path(wb_path).resolve()
-        logger.debug('Applying write_cell to workbook %s sheet %s cell %s (report=%s)', wb_path, sheet, cell, payload.get('meta',{}).get('report'))
         report_name = (payload.get('meta', {}).get('report') or '').strip().lower()
+
+        wb_path = Path(wb_path).resolve()
+        logger.debug('Applying write_cell to workbook %s sheet %s cell %s (report=%s)', wb_path, sheet, cell, payload.get('meta', {}).get('report'))
+
+        # Ensure we have an in-memory workbook to write into. If the caller
+        # passed one, reuse it; otherwise load it ourselves and persist once.
+        own_wb = wb is None
+        if own_wb:
+            try:
+                wb = excel._load_workbook_resilient(wb_path)
+            except Exception as exc:
+                if wb_path.name not in OVERVIEW_WORKBOOK_NAMES:
+                    raise
+                logger.warning('Summary workbook %s could not be opened (%s); replacing it with a fresh template', wb_path, exc)
+                wb = Workbook()
+                wb.active.title = 'Overzicht'
+                wb.create_sheet('Historiek')
 
         def _resolve_overzicht_row(target_row: int) -> int:
             if sheet != 'Overzicht' or not report_name:
                 return target_row
             try:
-                wb_ro = excel._load_workbook_resilient(wb_path, read_only=True)
-                if sheet not in wb_ro.sheetnames:
-                    wb_ro.close()
+                if sheet not in wb.sheetnames:
                     return target_row
-                ws_ro = wb_ro[sheet]
-                max_search = min(5000, ws_ro.max_row or 1000)
+                ws = wb[sheet]
+                max_search = min(5000, ws.max_row or 1000)
                 for r in range(4, max_search + 1):
-                    fv = ws_ro.cell(row=r, column=6).value
+                    fv = ws.cell(row=r, column=6).value
                     if fv and str(fv).strip().lower() == report_name:
-                        wb_ro.close()
                         return r
-                wb_ro.close()
-
-                wb_rw = excel._load_workbook_resilient(wb_path)
-                if sheet not in wb_rw.sheetnames:
-                    wb_rw.create_sheet(sheet)
-                ws_rw = wb_rw[sheet]
-                append_row = max(4, (ws_rw.max_row or 0) + 1)
-                for r in range(4, max(4, (ws_rw.max_row or 0)) + 1):
-                    fv = ws_rw.cell(row=r, column=6).value
+                append_row = max(4, (ws.max_row or 0) + 1)
+                for r in range(4, max(4, (ws.max_row or 0)) + 1):
+                    fv = ws.cell(row=r, column=6).value
                     if fv is None or str(fv).strip() == '':
                         append_row = r
                         break
-                ws_rw.cell(row=append_row, column=6).value = payload.get('meta', {}).get('report')
-                excel._atomic_save_workbook(wb_rw, Path(wb_path))
-                logger.info('Added missing Overzicht row %s for report %s in %s', append_row, report_name, wb_path)
+                ws.cell(row=append_row, column=6).value = payload.get('meta', {}).get('report')
                 return append_row
             except Exception:
-                logger.exception('Failed to resolve Overzicht row in %s for report=%s', wb_path, report_name)
                 return target_row
-        # If writing to Overzicht column C, normalize the timestamp format to Brussels 'YYYY-MM-DD HH:MM:SS'
-        def _normalize_to_brussels_string(val) -> str:
-            if val is None:
-                return ''
-            if isinstance(val, (int, float)):
-                # numeric values: return as-is
-                return str(val)
-            s = str(val).strip()
-            if s == '':
-                return ''
-            # try to parse ISO format first
-            try:
-                # Python's fromisoformat handles many ISO variants but not trailing Z; replace Z with +00:00
-                iso = s.replace('Z', '+00:00') if s.endswith('Z') else s
-                dt = None
-                try:
-                    dt = datetime.fromisoformat(iso)
-                except Exception:
-                    dt = None
-                if dt is None:
-                    # try common formats
-                    fmts = [
-                        '%Y-%m-%d %H:%M:%S',
-                        '%Y-%m-%dT%H:%M:%S.%f%z',
-                        '%Y-%m-%dT%H:%M:%S%z',
-                        '%Y-%m-%d %H:%M:%S%z',
-                        '%Y-%m-%dT%H:%M:%S.%f',
-                        '%Y-%m-%dT%H:%M:%S',
-                    ]
-                    for f in fmts:
-                        try:
-                            dt = datetime.strptime(s, f)
-                            break
-                        except Exception:
-                            dt = None
-                if dt is None:
-                    # last-resort: extract leading datetime-like substring
-                    m = re.search(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:?\d{2}|Z)?", s)
-                    if m:
-                        piece = m.group(0).replace('Z', '+00:00')
-                        try:
-                            dt = datetime.fromisoformat(piece)
-                        except Exception:
-                            dt = None
-                if dt is None:
-                    return s
-                # ensure tzinfo: if naive, assume Brussels (user requested Brussels) and convert to Brussels
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=BRUSSELS)
-                # convert to Brussels and format
-                dt_utc = dt.astimezone(BRUSSELS)
-                return dt_utc.strftime('%Y-%m-%d %H:%M:%S')
-            except Exception:
-                return str(val)
 
-        def _parse_dt(val):
-            """Return a timezone-aware datetime in Brussels if parseable, else None."""
-            if val is None:
-                return None
-            if isinstance(val, datetime):
-                dt = val
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=BRUSSELS)
-                return dt.astimezone(BRUSSELS)
-            s = str(val).strip()
-            if s == '':
-                return None
-            iso = s.replace('Z', '+00:00') if s.endswith('Z') else s
-            try:
-                dt = datetime.fromisoformat(iso)
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=BRUSSELS)
-                return dt.astimezone(BRUSSELS)
-            except Exception:
-                pass
-            # try known formats
-            fmts = [
-                '%Y-%m-%d %H:%M:%S',
-                '%Y-%m-%dT%H:%M:%S.%f%z',
-                '%Y-%m-%dT%H:%M:%S%z',
-                '%Y-%m-%d %H:%M:%S%z',
-                '%Y-%m-%dT%H:%M:%S.%f',
-                '%Y-%m-%dT%H:%M:%S',
-            ]
-            for f in fmts:
-                try:
-                    dt = datetime.strptime(s, f)
-                    if dt.tzinfo is None:
-                        dt = dt.replace(tzinfo=BRUSSELS)
-                    return dt.astimezone(BRUSSELS)
-                except Exception:
-                    continue
-            # regex fallback
-            m = re.search(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:?\d{2}|Z)?", s)
-            if m:
-                piece = m.group(0).replace('Z', '+00:00')
-                try:
-                    dt = datetime.fromisoformat(piece)
-                    if dt.tzinfo is None:
-                        dt = dt.replace(tzinfo=BRUSSELS)
-                    return dt.astimezone(BRUSSELS)
-                except Exception:
-                    return None
-            return None
-
-        # detect column letter from cell
+        # Normalize timestamp for Overzicht column C
         col_letters = ''.join([c for c in cell if c.isalpha()])
         if sheet == 'Overzicht' and col_letters.upper() == 'C':
-            # value expected to be [timestamp, count]
-            # Handle list payloads like [timestamp, count]
             if isinstance(value, list) and len(value) >= 1:
-                # Normalize payload timestamp and always write the payload's timestamp (normalized to Brussels).
                 try:
                     normalized = _normalize_to_brussels_string(value[0])
                     value[0] = normalized
                     logger.info('Overzicht C write: report=%s workbook=%s cell=%s payload_normalized=%s',
-                                payload.get('meta', {}).get('report'), str(Path(wb_path).resolve()), cell, normalized)
+                                payload.get('meta', {}).get('report'), str(wb_path), cell, normalized)
                 except Exception:
                     pass
             else:
-                # Handle scalar timestamp payloads
                 try:
                     normalized = _normalize_to_brussels_string(value)
-                    # write back normalized scalar
-                    before_val = None
-                    try:
-                        with excel._workbook_context(wb_path, read_only=True) as wb_existing:
-                            ws_existing = wb_existing['Overzicht']
-                            row_idx = int(''.join([c for c in cell if c.isdigit()]))
-                            before_val = ws_existing.cell(row=row_idx, column=3).value
-                    except Exception:
-                        before_val = None
                     value = normalized
-                    logger.info('Overzicht C write normalize (scalar): report=%s workbook=%s cell=%s before=%s after=%s',
-                                payload.get('meta', {}).get('report'), str(Path(wb_path).resolve()), cell, before_val, normalized)
+                    logger.info('Overzicht C write normalize (scalar): report=%s workbook=%s cell=%s after=%s',
+                                payload.get('meta', {}).get('report'), str(wb_path), cell, normalized)
                 except Exception:
                     pass
 
@@ -373,61 +238,33 @@ def apply_payload(excel: ExcelOutput, payload: Dict[str, Any], output_dir: Path,
         base_row_index = int(row_digits) if row_digits else 1
         target_row_index = _resolve_overzicht_row(base_row_index)
 
-        # If value is a list, write horizontally across columns starting at `cell`.
+        if sheet not in wb.sheetnames:
+            wb.create_sheet(sheet)
+        ws = wb[sheet]
+
         if isinstance(value, list):
-            # compute start column and row
             from outputs.sheets_cell import SheetsCell
             sc = SheetsCell(cell)
             col_index = sc._column_int
             row_index = target_row_index
-            # write each element to successive columns
             for i, v in enumerate(value):
-                target_col = SheetsCell._convert_number_to_column(col_index + i)
-                target_cell = f"{target_col}{row_index}"
-                excel.write_single_cell(wb_path, sheet, target_cell, v)
-            # Post-write verification log: read back the value written to the first column
-            try:
-                with excel._workbook_context(wb_path, read_only=True) as _wb:
-                    if sheet in _wb.sheetnames:
-                        _ws = _wb[sheet]
-                        new_val = _ws.cell(row=row_index, column=col_index).value
-                        logger.info('Post-write Overzicht C check (list): report=%s workbook=%s cell=%s after=%s',
-                                    payload.get('meta', {}).get('report'), str(Path(wb_path).resolve()), f"{SheetsCell._convert_number_to_column(col_index)}{row_index}", new_val)
-            except Exception:
-                logger.exception('Failed post-write check for %s %s', wb_path, cell)
-            return wb_path.resolve()
+                ws.cell(row=row_index, column=col_index + i).value = v
         else:
-            # scalar
             from outputs.sheets_cell import SheetsCell
             sc = SheetsCell(cell)
-            target_cell = f"{sc._column_str}{target_row_index}"
             if isinstance(value, dict) and isinstance(value.get('hyperlink'), str):
-                display = value.get('display', 'Link')
-                try:
-                    wb = excel._load_workbook_resilient(wb_path)
-                    if sheet not in wb.sheetnames:
-                        wb.create_sheet(sheet)
-                    ws = wb[sheet]
-                    ws[target_cell].value = display
-                    ws[target_cell].hyperlink = value['hyperlink']
-                    excel._atomic_save_workbook(wb, Path(wb_path))
-                except Exception:
-                    logger.exception('Failed hyperlink write for %s %s', wb_path, target_cell)
-                    excel.write_single_cell(wb_path, sheet, target_cell, display)
+                ws_cell = ws.cell(row=target_row_index, column=sc._column_int)
+                ws_cell.value = value.get('display', 'Link')
+                ws_cell.hyperlink = value['hyperlink']
             else:
-                excel.write_single_cell(wb_path, sheet, target_cell, value)
-            # Post-write verification log for Overzicht C scalar writes
-            try:
-                with excel._workbook_context(wb_path, read_only=True) as _wb:
-                    if sheet in _wb.sheetnames:
-                        _ws = _wb[sheet]
-                        row_idx = target_row_index
-                        new_val = _ws.cell(row=row_idx, column=3).value
-                        logger.info('Post-write Overzicht C check (scalar): report=%s workbook=%s cell=%s after=%s',
-                                    payload.get('meta', {}).get('report'), str(Path(wb_path).resolve()), f"{sc._column_str}{row_idx}", new_val)
-            except Exception:
-                logger.exception('Failed post-write check for %s %s', wb_path, cell)
-            return wb_path.resolve()
+                ws.cell(row=target_row_index, column=sc._column_int).value = value
+
+        # Persist if we loaded the workbook ourselves; otherwise the caller
+        # (process_once) owns the final _atomic_save_workbook.
+        if own_wb:
+            excel._atomic_save_workbook(wb, Path(wb_path))
+
+        return wb_path.resolve()
 
     elif op == 'increment_cell':
         if wb is not None:
