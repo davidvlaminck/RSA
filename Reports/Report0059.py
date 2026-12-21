@@ -15,18 +15,17 @@ FOR x IN (
       FILTER a._id == from_id
       FILTER a.AIMDBStatus_isActief == true
       FILTER a.assettype_key != ups_key
+      FILTER LENGTH(FOR e2 IN voedt_relaties FILTER e2._to == a._id LIMIT 1 RETURN 1) > 0
       RETURN a
 )
   FOR v, e, p IN 1..maxDepth OUTBOUND x voedt_relaties
+    PRUNE LENGTH(p.edges) > 0 AND (v._id == x._id OR v.assettype_key == ups_key)
     OPTIONS { order: "bfs", uniqueVertices: "none", uniqueEdges: "path" }
 
-    FILTER v.assettype_key != ups_key
     FILTER v._id == x._id
     FILTER LENGTH(p.edges) > 1
 
-    LET loopVertices = p.vertices
-
-    LET path_loop = (FOR n IN loopVertices RETURN [n._key, n["@type"]])
+    LET path_loop = (FOR n IN p.vertices RETURN [n._key, n["@type"]])
 
     RETURN DISTINCT {
       uuid: x._key,
