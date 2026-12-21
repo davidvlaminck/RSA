@@ -188,7 +188,11 @@ class DQReport(Report):
         if self.datasource == 'Neo4J':
             self.result_query = self.clean_query(self.result_query)
 
-        qr = ds.execute(self.result_query)
+        # Execute query via datasource adapter. A report may opt into a custom
+        # ``result_query_executor(ds)`` callable (e.g. to chunk a heavy AQL query into
+        # bounded batches); when unset we fall back to a single execution.
+        executor = getattr(self, "result_query_executor", None)
+        qr = executor(ds) if callable(executor) else ds.execute(self.result_query)
         query_time = qr.query_time_seconds
         self.last_data_update = qr.last_data_update or ''
 
