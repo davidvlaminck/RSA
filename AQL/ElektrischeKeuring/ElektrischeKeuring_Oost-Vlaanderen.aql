@@ -1,0 +1,73 @@
+// AQL query (optimized proposal):
+/*
+Laagspanningsbord <- [HeeftKeuring]- ElektrischeKeuring
+
+Lijst alle Laagspanningsborden op en diens Elektrische Keuringen
+Filter Laagspanningsborden op provincie = Oost-Vlaanderen EN toezichter = Alain Taildemans
+*/
+
+LET at_laagspanningsbord_key = FIRST(FOR at IN assettypes FILTER at.short_uri == 'onderdeel#Laagspanningsbord' LIMIT 1 RETURN at._key)
+LET at_elektrischekeuring_key = FIRST(FOR at IN assettypes FILTER at.short_uri == 'onderdeel#ElektrischeKeuring' LIMIT 1 RETURN at._key)
+
+/* ---- Laagspanningsbord ---- */
+FOR lsb IN assets
+  FILTER lsb.assettype_key == at_laagspanningsbord_key
+  FILTER lsb.AIMDBStatus_isActief == true
+  // FILTER lsb.toestand not in ['overgedragen']
+
+  /* Filter op provincie = Oost-Vlaanderen */
+  LET adres_array = lsb.loc.Locatie_puntlocatie.DtcPuntlocatie_adres
+  LET adres = concat_separator(" ", [adres_array.DtcAdres_straat, adres_array.DtcAdres_nummer, adres_array.DtcAdres_postcode, adres_array.DtcAdres_gemeente])
+  LET provincie = adres_array.DtcAdres_provincie
+  FILTER provincie == 'Oost-Vlaanderen'
+
+  /* Filter op toezichter = Alain Taildeman */
+  LET agenten = MERGE(
+    FOR v, e IN 1..1 OUTBOUND lsb betrokkenerelaties
+      FILTER e.rol IN ['toezichter', 'toezichtsgroep']
+      LET naam = (v.purl.Agent_naam != null ? v.purl.Agent_naam : v.naam)
+      LET key = v._key
+      RETURN MERGE(
+        (e.rol == 'toezichter' ? {'toezichter': naam}: {}),
+        (e.rol == 'toezichtsgroep' ? {'toezichtsgroep': naam}: {})
+      )
+  )
+  LET toezichtsgroep = agenten.toezichtsgroep
+  LET toezichter = agenten.toezichter
+  FIlTER toezichter == 'Alain Taildeman'
+
+  /* Elektrische Keuringen */
+  LET elektrische_keuringen = (
+    FOR ek IN 1..1 OUTBOUND lsb heeftkeuring_relaties
+      FILTER ek.assettype_key == at_elektrischekeuring_key
+      FILTER ek.AIMDBStatus_isActief == true
+      FILTER ek.toestand in ['in-gebruik', 'in-ontwerp']
+      RETURN ek
+  )
+  LET nbr_elektrische_keuringen = LENGTH(elektrische_keuringen)
+  LET ek_naam_array = (FOR ek in elektrische_keuringen RETURN ek.AbstracteAanvullendeGeometrie_naam)
+
+  SORT lsb.AIMNaamObject_naam asc
+
+  RETURN {
+    // locatie-info
+    "adres": adres,
+    "provincie": provincie,
+
+    // toezichter-info
+    "toezichtsgroep": toezichtsgroep,
+    "toezichter": toezichter,
+
+    // Laagspanningsbord -> null when absent
+    "lsb.typeURI": lsb != null ? lsb["@type"] : null,
+    "lsb.assetId.identificator": lsb != null ? concat(lsb._key, '-b25kZXJkZWVsI0xhYWdzcGFubmluZ3Nib3Jk') : null,
+    "lsb.status": lsb != null ? lsb.AIMDBStatus_isActief : null,
+    "lsb.toestand": lsb != null ? lsb.toestand : null,
+    "lsb.naam": lsb != null ? lsb.AIMNaamObject_naam : null,
+    "lsb.naampad": lsb != null ? lsb.NaampadObject_naampad : null,
+
+    // Elektrische Keuringen
+    "ek.aantal": nbr_elektrische_keuringen,
+    // "elektrische_keuringen": concat_separator("; ", elektrische_keuringen),
+    "ek.naam": concat_separator("; ", ek_naam_array),
+  }
