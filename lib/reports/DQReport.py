@@ -344,61 +344,82 @@ class DQReport(Report):
             # Read the Overzicht sheet and search column F for self.name. Default to row 4 if not found.
             try:
                 # Read column F (rapportnummer) and column B (links) to robustly locate the report row.
-                ovF = sheets_wrapper.read_data_from_sheet(spreadsheet_id=self.summary_sheet_id, sheet_name='Overzicht', sheetrange='F4:F1000')
-                # read B with raw cell data to inspect hyperlinks if available
-                try:
-                    ovB_raw = sheets_wrapper.read_celldata_from_sheet(spreadsheet_id=self.summary_sheet_id, sheet_name='Overzicht', sheetrange='B4:B1000')
-                    ovB_values = ovB_raw.get('values', [])
-                    ovB_rowdata = ovB_raw.get('rowData', [])
-                except Exception:
-                    ovB_values = sheets_wrapper.read_data_from_sheet(spreadsheet_id=self.summary_sheet_id, sheet_name='Overzicht', sheetrange='B4:B1000') or []
-                    ovB_rowdata = []
+                # Prefer the configured summary_sheet_id (Google Sheets), but fall back to the local
+                # Excel Overzicht workbook when that identifier cannot be resolved (e.g. Excel-only
+                # mode where summary_sheet_id is a Google Sheets ID the Excel backend cannot open).
+                summary_sids = [s for s in (self.summary_sheet_id, excel_fname_for_summary) if s]
+                ovF = []
+                ovB_values = []
+                ovB_rowdata = []
+                for _sid in summary_sids:
+                    try:
+                        candF = sheets_wrapper.read_data_from_sheet(spreadsheet_id=_sid, sheet_name='Overzicht', sheetrange='F4:F1000') or []
+                    except Exception:
+                        candF = []
+                    if candF:
+                        ovF = candF
+                        try:
+                            ovB_raw = sheets_wrapper.read_celldata_from_sheet(spreadsheet_id=_sid, sheet_name='Overzicht', sheetrange='B4:B1000')
+                            ovB_values = ovB_raw.get('values', []) or []
+                            ovB_rowdata = ovB_raw.get('rowData', []) or []
+                        except Exception:
+                            ovB_values = sheets_wrapper.read_data_from_sheet(spreadsheet_id=_sid, sheet_name='Overzicht', sheetrange='B4:B1000') or []
+                            ovB_rowdata = []
+                        break
 
-                rowFound = 4
+                rowFound = None
                 target_name = (self.name or '').strip().lower()
                 target_sheet_id = (self._local_spreadsheet_id or '')
+                max_rows = 0
 
-                # iterate rows and try multiple matching strategies
-                max_rows = max(len(ovF or []), len(ovB_values or []))
-                for idx in range(max_rows):
-                    # check F column match first (rapportnummer)
-                    try:
-                        fval = ovF[idx][0] if ovF and idx < len(ovF) and ovF[idx] and len(ovF[idx]) > 0 else ''
-                    except Exception:
-                        fval = ''
-                    if str(fval).strip().lower() == target_name and target_name != '':
-                        rowFound = 4 + idx
-                        break
+                # Row 4 is only the starting search point; never blindly write to it.
+                # Locate the report's existing row in column F; otherwise append at the end
+                # of the scanned range so unregistered reports never clobber an occupied row.
+                try:
+                    max_rows = max(len(ovF or []), len(ovB_values or []))
+                    for idx in range(max_rows):
+                        # check F column match first (rapportnummer)
+                        try:
+                            fval = ovF[idx][0] if ovF and idx < len(ovF) and ovF[idx] and len(ovF[idx]) > 0 else ''
+                        except Exception:
+                            fval = ''
+                        if str(fval).strip().lower() == target_name and target_name != '':
+                            rowFound = 4 + idx
+                            break
 
-                    # check B column hyperlinks/values for spreadsheet id or excel filename
-                    try:
-                        bval = ovB_values[idx][0] if ovB_values and idx < len(ovB_values) and ovB_values[idx] and len(ovB_values[idx]) > 0 else ''
-                    except Exception:
-                        bval = ''
+                        # check B column hyperlinks/values for spreadsheet id or excel filename
+                        try:
+                            bval = ovB_values[idx][0] if ovB_values and idx < len(ovB_values) and ovB_values[idx] and len(ovB_values[idx]) > 0 else ''
+                        except Exception:
+                            bval = ''
 
-                    # inspect rich rowData hyperlink if available
-                    hyperlink_found = False
-                    try:
-                        if ovB_rowdata and idx < len(ovB_rowdata):
-                            cellinfo = ovB_rowdata[idx]['values'][0]
-                            link = cellinfo.get('hyperlink') or ''
-                            if link and target_sheet_id and target_sheet_id in str(link):
-                                hyperlink_found = True
-                    except Exception:
+                        # inspect rich rowData hyperlink if available
                         hyperlink_found = False
+                        try:
+                            if ovB_rowdata and idx < len(ovB_rowdata):
+                                cellinfo = ovB_rowdata[idx]['values'][0]
+                                link = cellinfo.get('hyperlink') or ''
+                                if link and target_sheet_id and target_sheet_id in str(link):
+                                    hyperlink_found = True
+                        except Exception:
+                            hyperlink_found = False
 
-                    if hyperlink_found:
-                        rowFound = 4 + idx
-                        break
+                        if hyperlink_found:
+                            rowFound = 4 + idx
+                            break
 
-                    # fallback: direct value match in B to spreadsheet_id or excel_filename
-                    if target_sheet_id and str(bval).strip() != '' and target_sheet_id in str(bval):
-                        rowFound = 4 + idx
-                        break
+                        # fallback: direct value match in B to spreadsheet_id or excel_filename
+                        if target_sheet_id and str(bval).strip() != '' and target_sheet_id in str(bval):
+                            rowFound = 4 + idx
+                            break
 
-                # if nothing matched, leave rowFound as 4 (default)
+                    if rowFound is None:
+                        # not registered -> append at the end of the scanned range
+                        rowFound = max(4, max_rows) + 1
+                except Exception:
+                    rowFound = max(4, max_rows) + 1 if max_rows else 5
             except Exception:
-                rowFound = 4  # fallback
+                rowFound = 5
 
             try:
                 # Log the resolved target workbook identifier used for summary updates
