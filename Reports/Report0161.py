@@ -29,7 +29,7 @@ class Report0161(BaseReport):
                 LEFT JOIN assettypes ON assets.assettype = assettypes.uuid
                 LEFT JOIN beheerders ON assets.schadebeheerder = beheerders.uuid
                 LEFT JOIN locatie ON assets.uuid = locatie.assetuuid 
-            WHERE assets.actief = TRUE AND assettypes.uri NOT LIKE 'https://grp%' AND assettypes.uri NOT LIKE 'https://wegen%' AND toezichtgroepen.referentie = 'EMT_BMI' ) 
+            WHERE assets.actief = TRUE AND assets.naampad IS NOT NULL AND assets.naampad NOT LIKE 'DA-20%' AND assets.naampad NOT LIKE 'WEGEN%' AND toezichtgroepen.referentie = 'EMT_BMI' ) 
         SELECT *
         FROM records
         WHERE zonder_toezichter = '1' OR zonder_bestek = '1' OR zonder_locatie = '1' OR zonder_beheerder = '1' OR zonder_voeding = '1';

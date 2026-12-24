@@ -29,7 +29,7 @@ WITH records AS (
 		LEFT JOIN assettypes ON assets.assettype = assettypes.uuid
 		LEFT JOIN beheerders ON assets.schadebeheerder = beheerders.uuid
 		LEFT JOIN locatie ON assets.uuid = locatie.assetuuid 
-	WHERE assets.actief = TRUE AND assettypes.uri NOT LIKE 'https://grp%' AND assettypes.uri NOT LIKE 'https://wegen%' 
+	WHERE assets.actief = TRUE AND assets.naampad IS NOT NULL AND assets.naampad NOT LIKE 'DA-20%' AND assets.naampad NOT LIKE 'WEGEN%' 
 	    AND toezichtgroepen.referentie NOT IN ('EMT_BMI','EMT_TELE','EMT_VHS','TOV','V&W-WA','V&W-WVB','V&W-WO','V&W-WL','V&W-WW')) 
 SELECT *
 FROM records
